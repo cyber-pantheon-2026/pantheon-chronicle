@@ -1,0 +1,30 @@
+; Engine configuration file.
+; Generated for Pantheon Chronicle (Godot 4.8 Web gl_compatibility)
+
+config_version=5
+
+[application]
+
+config/name="Pantheon Chronicle"
+config/description="Cyber Pantheon Fantasy Apostle Raising, Shopkeeping Sim & 2.5D Dark Dungeon RPG"
+run/main_scene="res://scenes/Main.tscn"
+config/features=PackedStringArray("4.8", "GL Compatibility")
+
+[autoload]
+
+I18n="*res://scripts/I18n.gd"
+GameState="*res://scripts/GameState.gd"
+AudioSynth="*res://scripts/AudioSynth.gd"
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+environment/defaults/default_clear_color=Color(0.055, 0.043, 0.086, 1)

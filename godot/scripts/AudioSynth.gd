@@ -1,0 +1,52 @@
+extends Node
+
+var muted: bool = false
+var _streams: Dictionary = {}
+var _players: Array[AudioStreamPlayer] = []
+var _next_player: int = 0
+
+func _ready() -> void:
+	for i in range(6):
+		var p: AudioStreamPlayer = AudioStreamPlayer.new()
+		p.volume_db = -8.0
+		add_child(p)
+		_players.append(p)
+	_streams["click"] = _make_tone(640.0, 880.0, 0.055, 0.25)
+	_streams["coin"] = _make_tone(920.0, 1480.0, 0.14, 0.30)
+	_streams["slash"] = _make_tone(420.0, 140.0, 0.09, 0.32)
+	_streams["magic"] = _make_tone(520.0, 1180.0, 0.20, 0.30)
+	_streams["heal"] = _make_tone(440.0, 880.0, 0.22, 0.28)
+	_streams["hit"] = _make_tone(180.0, 75.0, 0.10, 0.35)
+	_streams["victory"] = _make_tone(523.25, 1046.5, 0.32, 0.32)
+
+func play(sfx_name: String) -> void:
+	if muted:
+		return
+	if not _streams.has(sfx_name):
+		return
+	var p: AudioStreamPlayer = _players[_next_player]
+	_next_player = (_next_player + 1) % _players.size()
+	p.stream = _streams[sfx_name]
+	p.play()
+
+func _make_tone(f0: float, f1: float, duration: float, amp: float) -> AudioStreamWAV:
+	var sample_rate: int = 22050
+	var count: int = int(sample_rate * duration)
+	var data: PackedByteArray = PackedByteArray()
+	data.resize(count * 2)
+	var phase: float = 0.0
+	for i in range(count):
+		var u: float = float(i) / max(1.0, float(count))
+		var freq: float = lerpf(f0, f1, u)
+		phase += TAU * freq / float(sample_rate)
+		var env: float = (1.0 - u) * minf(1.0, u * 18.0)
+		var sample_val: float = sin(phase) * amp * env
+		var s16: int = clampi(int(sample_val * 32767.0), -32768, 32767)
+		data[i * 2] = s16 & 0xFF
+		data[i * 2 + 1] = (s16 >> 8) & 0xFF
+	var wav: AudioStreamWAV = AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = sample_rate
+	wav.stereo = false
+	wav.data = data
+	return wav
