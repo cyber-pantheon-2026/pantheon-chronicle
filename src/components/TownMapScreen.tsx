@@ -10,7 +10,7 @@ import {
   Store,
   Users,
 } from 'lucide-react';
-import { Locale, SaveState, ScreenMode } from '../types';
+import { Locale, SaveState, ScreenMode, TownId } from '../types';
 import { Translations } from '../i18n';
 import { TOWNS } from '../data/gameData';
 
@@ -25,8 +25,40 @@ interface TownMapScreenProps {
   onTownStroll: () => void;
 }
 
+type PinKey = 'guild' | 'jobs' | 'shop' | 'market' | 'equip' | 'stroll' | 'gate';
+
+const TOWN_PIN_COORDS: Record<TownId, Record<PinKey, [string, string]>> = {
+  elven: {
+    guild: ['41%', '28%'],
+    market: ['61%', '22%'],
+    equip: ['71%', '43%'],
+    gate: ['88%', '39%'],
+    shop: ['48%', '68%'],
+    stroll: ['69%', '67%'],
+    jobs: ['69%', '82%'],
+  },
+  dwarven: {
+    guild: ['38%', '24%'],
+    equip: ['65%', '30%'],
+    gate: ['86%', '41%'],
+    market: ['44%', '49%'],
+    stroll: ['76%', '64%'],
+    shop: ['51%', '74%'],
+    jobs: ['72%', '82%'],
+  },
+  beastkin: {
+    guild: ['40%', '24%'],
+    gate: ['87%', '27%'],
+    market: ['37%', '55%'],
+    shop: ['58%', '49%'],
+    equip: ['81%', '52%'],
+    jobs: ['62%', '69%'],
+    stroll: ['71%', '82%'],
+  },
+};
+
 interface MapPinDef {
-  id: string;
+  id: PinKey;
   testId: string;
   x: string;
   y: string;
@@ -47,13 +79,14 @@ export const TownMapScreen: React.FC<TownMapScreenProps> = ({
 }) => {
   const townDef = TOWNS.find((tw) => tw.id === save.town) || TOWNS[0];
   const mapBg = `url(./assets/backgrounds/map_${save.town}.webp), url(${townDef.bg})`;
+  const coords = TOWN_PIN_COORDS[save.town] || TOWN_PIN_COORDS.elven;
 
   const pins: MapPinDef[] = [
     {
       id: 'guild',
       testId: 'pin-guild',
-      x: '42%',
-      y: '24%',
+      x: coords.guild[0],
+      y: coords.guild[1],
       label: t.townGuildTitle,
       icon: <Users size={18} />,
       onClick: () => onNavigate('facility_guild'),
@@ -61,8 +94,8 @@ export const TownMapScreen: React.FC<TownMapScreenProps> = ({
     {
       id: 'jobs',
       testId: 'pin-jobs',
-      x: '65%',
-      y: '22%',
+      x: coords.jobs[0],
+      y: coords.jobs[1],
       label: t.townJobsPin,
       icon: <Briefcase size={18} />,
       onClick: () => onNavigate('facility_jobs'),
@@ -70,8 +103,8 @@ export const TownMapScreen: React.FC<TownMapScreenProps> = ({
     {
       id: 'shop',
       testId: 'pin-shop',
-      x: '46%',
-      y: '50%',
+      x: coords.shop[0],
+      y: coords.shop[1],
       label: t.townShopTitle,
       icon: <Store size={18} />,
       onClick: () => onNavigate('facility_shop'),
@@ -79,8 +112,8 @@ export const TownMapScreen: React.FC<TownMapScreenProps> = ({
     {
       id: 'market',
       testId: 'pin-market',
-      x: '71%',
-      y: '48%',
+      x: coords.market[0],
+      y: coords.market[1],
       label: t.townMarketTitle,
       icon: <ShoppingBag size={18} />,
       onClick: () => onNavigate('facility_market'),
@@ -88,8 +121,8 @@ export const TownMapScreen: React.FC<TownMapScreenProps> = ({
     {
       id: 'equip',
       testId: 'pin-equip',
-      x: '56%',
-      y: '72%',
+      x: coords.equip[0],
+      y: coords.equip[1],
       label: t.townEquipTitle,
       icon: <Shield size={18} />,
       onClick: () => onNavigate('facility_equip'),
@@ -97,8 +130,8 @@ export const TownMapScreen: React.FC<TownMapScreenProps> = ({
     {
       id: 'stroll',
       testId: 'pin-stroll',
-      x: '36%',
-      y: '74%',
+      x: coords.stroll[0],
+      y: coords.stroll[1],
       label: t.townEventTitle,
       icon: <Footprints size={18} />,
       onClick: onTownStroll,
@@ -106,8 +139,8 @@ export const TownMapScreen: React.FC<TownMapScreenProps> = ({
     {
       id: 'gate',
       testId: 'pin-gate',
-      x: '83%',
-      y: '74%',
+      x: coords.gate[0],
+      y: coords.gate[1],
       label: t.townGatePin,
       accent: true,
       icon: <Compass size={18} />,
