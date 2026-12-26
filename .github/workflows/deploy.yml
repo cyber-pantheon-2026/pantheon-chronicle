@@ -1,4 +1,4 @@
-name: Deploy Pantheon Chronicle (Godot 4.8 Web) to GitHub Pages
+name: Deploy Pantheon Chronicle (React + Three.js) to GitHub Pages
 
 on:
   push:
@@ -15,17 +15,23 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  deploy:
+  build-and-deploy:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Verify Godot Web export artifacts
-        run: |
-          test -f dist/index.html
-          test -f dist/index.wasm
-          test -f dist/index.pck
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build
+        run: npm run build
 
       - name: Deploy dist/ to gh-pages branch
         uses: peaceiris/actions-gh-pages@v4
