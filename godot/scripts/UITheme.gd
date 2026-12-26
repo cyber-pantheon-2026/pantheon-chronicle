@@ -124,6 +124,40 @@ static func style_button(btn: Button, accent: Color = GOLD, primary: bool = fals
 		btn.add_theme_color_override("font_pressed_color", WOOD_FRAME)
 		btn.add_theme_color_override("font_disabled_color", Color(0.50, 0.42, 0.34, 0.78))
 
+static func make_glass_panel(bg: Color = Color(0.11, 0.08, 0.06, 0.62), border: Color = Color(0.95, 0.82, 0.48, 0.72), radius: int = 14, pad: int = 14) -> StyleBoxFlat:
+	var sb: StyleBoxFlat = StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = border
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(radius)
+	sb.shadow_color = Color(0.03, 0.02, 0.01, 0.36)
+	sb.shadow_size = 10
+	sb.shadow_offset = Vector2(0, 4)
+	sb.content_margin_left = pad
+	sb.content_margin_right = pad
+	sb.content_margin_top = pad
+	sb.content_margin_bottom = pad
+	return sb
+
+static func style_glass_button(btn: Button, accent: Color = GOLD_BRIGHT, active: bool = false) -> void:
+	var n_bg: Color = Color(0.14, 0.10, 0.07, 0.72) if not active else Color(accent.r * 0.48, accent.g * 0.38, accent.b * 0.22, 0.90)
+	var h_bg: Color = Color(0.24, 0.17, 0.11, 0.86) if not active else Color(accent.r * 0.60, accent.g * 0.48, accent.b * 0.26, 0.96)
+	var p_bg: Color = Color(0.10, 0.07, 0.05, 0.94)
+	btn.add_theme_stylebox_override("normal", make_glass_panel(n_bg, accent if active else Color(0.92, 0.84, 0.66, 0.55), 10, 8))
+	btn.add_theme_stylebox_override("hover", make_glass_panel(h_bg, accent.lightened(0.2), 10, 8))
+	btn.add_theme_stylebox_override("pressed", make_glass_panel(p_bg, accent, 10, 8))
+	btn.add_theme_stylebox_override("disabled", make_glass_panel(Color(0.16, 0.13, 0.11, 0.42), Color(0.55, 0.48, 0.38, 0.3), 10, 8))
+	btn.add_theme_color_override("font_color", Color(0.99, 0.96, 0.90))
+	btn.add_theme_color_override("font_hover_color", Color(1.0, 0.94, 0.70))
+	btn.add_theme_color_override("font_pressed_color", GOLD_BRIGHT)
+	btn.add_theme_color_override("font_disabled_color", Color(0.68, 0.62, 0.54, 0.65))
+	btn.add_theme_color_override("font_outline_color", Color(0.08, 0.04, 0.02, 0.88))
+	btn.add_theme_constant_override("outline_size", 2)
+
+static func apply_crisp_outline(lbl: Label, size: int = 3, col: Color = Color(0.09, 0.05, 0.02, 0.92)) -> void:
+	lbl.add_theme_color_override("font_outline_color", col)
+	lbl.add_theme_constant_override("outline_size", size)
+
 static func create_theme() -> Theme:
 	if _shared_theme:
 		return _shared_theme

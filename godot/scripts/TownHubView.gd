@@ -1,33 +1,29 @@
 extends Control
 
-signal back_to_title()
+signal go_to_home()
+signal restart_new_game()
 
 const ActivityOverlayScript := preload("res://scripts/ActivityOverlay.gd")
 
-var active_tab: String = "street" # street | shop | market | home | guild
-var show_diary: bool = false
-var _status_label: Label = null
-var _day_badge: Label = null
-var _mood_bar: ColorRect = null
-var _fatigue_bar: ColorRect = null
-var _speech_lbl: Label = null
-var _standee_rect: TextureRect = null
-var _stats_label: Label = null
-var _tab_content: VBoxContainer = null
-var _shop_timer_label: Label = null
-var _collect_btn: Button = null
+var active_spot: String = "hub" # hub | guild | shop | market | gear | street
 var _activity_busy: bool = false
+var _standee_rect: TextureRect = null
+var _speech_lbl: Label = null
+var _shop_timer_lbl: Label = null
+var _collect_btn: Button = null
+var _res_lbl: Label = null
 var _idle_t: float = 0.0
 var _tap_bounce: float = 0.0
 
 func _ready() -> void:
-	I18n.locale_changed.connect(_full_rebuild)
+	AudioSynth.play_bgm("town")
+	I18n.locale_changed.connect(_rebuild)
 	GameState.state_changed.connect(_on_state_changed)
-	_full_rebuild("")
+	_rebuild("")
 
 func _exit_tree() -> void:
-	if I18n.locale_changed.is_connected(_full_rebuild):
-		I18n.locale_changed.disconnect(_full_rebuild)
+	if I18n.locale_changed.is_connected(_rebuild):
+		I18n.locale_changed.disconnect(_rebuild)
 	if GameState.state_changed.is_connected(_on_state_changed):
 		GameState.state_changed.disconnect(_on_state_changed)
 
@@ -35,71 +31,42 @@ func _process(delta: float) -> void:
 	_idle_t += delta
 	_tap_bounce = maxf(0.0, _tap_bounce - delta * 3.5)
 	if _standee_rect and is_instance_valid(_standee_rect):
-		var breathe: float = sin(_idle_t * 2.1) * 3.5
+		var breathe: float = sin(_idle_t * 2.1) * 4.0
 		var pop: float = sin(_tap_bounce * PI) * 14.0
-		_standee_rect.position.y = breathe - pop
+		_standee_rect.offset_top = breathe - pop
+		_standee_rect.offset_bottom = breathe - pop
 
 func _on_state_changed() -> void:
-	if _status_label and is_instance_valid(_status_label):
-		_status_label.text = _format_resources()
-	if _day_badge and is_instance_valid(_day_badge):
-		_day_badge.text = I18n.tf("lbl_day", [GameState.day]) + " · " + GameState.get_time_slot_label()
-	if _mood_bar and is_instance_valid(_mood_bar):
-		_mood_bar.anchor_right = float(GameState.mood) / 100.0
-	if _fatigue_bar and is_instance_valid(_fatigue_bar):
-		_fatigue_bar.anchor_right = float(GameState.fatigue) / 100.0
-	if _stats_label and is_instance_valid(_stats_label):
-		_stats_label.text = _format_stats_text()
-	if _shop_timer_label and is_instance_valid(_shop_timer_label):
+	if _res_lbl and is_instance_valid(_res_lbl):
+		_res_lbl.text = "%s: %d G   |   %s: %d   |   %s: %d   |   %s: %d" % [
+			I18n.t("lbl_gold"), GameState.gold,
+			I18n.t("lbl_fame"), GameState.fame,
+			I18n.t("lbl_prosperity"), GameState.town_prosperity,
+			I18n.t("lbl_ingredients"), GameState.ingredients
+		]
+	if _shop_timer_lbl and is_instance_valid(_shop_timer_lbl):
 		if GameState.restock_timer > 0.0:
-			_shop_timer_label.text = I18n.tf("shop_restock_wait", [int(ceilf(GameState.restock_timer))])
+			_shop_timer_lbl.text = I18n.tf("shop_restock_wait", [int(ceilf(GameState.restock_timer))])
 		else:
-			_shop_timer_label.text = I18n.t("shop_restock_ready")
+			_shop_timer_lbl.text = I18n.t("shop_restock_ready")
 	if _collect_btn and is_instance_valid(_collect_btn):
 		_collect_btn.text = I18n.tf("shop_collect", [GameState.pending_revenue])
 		_collect_btn.disabled = GameState.pending_revenue <= 0
 
 func _get_time_tint() -> Color:
 	match GameState.time_slot:
-		0: return Color(1.0, 0.96, 0.86, 0.08)   # Morning warm glow
-		1: return Color(1.0, 1.0, 1.0, 0.0)      # Bright noon
-		2: return Color(0.96, 0.56, 0.24, 0.24)  # Golden dusk
-		_: return Color(0.12, 0.14, 0.34, 0.42)  # Starry night
-
-func _format_resources() -> String:
-	return "%s: %d G   |   %s: %d   |   %s: %d   |   %s: %d" % [
-		I18n.t("lbl_gold"), GameState.gold,
-		I18n.t("lbl_fame"), GameState.fame,
-		I18n.t("lbl_prosperity"), GameState.town_prosperity,
-		I18n.t("lbl_ingredients"), GameState.ingredients
-	]
-
-func _format_stats_text() -> String:
-	var w_name: String = str(GameState.WEAPONS[GameState.weapon_tier].get(I18n.locale, GameState.WEAPONS[GameState.weapon_tier]["en"]))
-	var a_name: String = str(GameState.ARMORS[GameState.armor_tier].get(I18n.locale, GameState.ARMORS[GameState.armor_tier]["en"]))
-	var h_name: String = str(GameState.HOUSES[GameState.house_tier].get(I18n.locale, GameState.HOUSES[GameState.house_tier]["en"]))
-	return "%s %d/%d   %s %d/%d\n%s %d  %s %d  %s %d  %s %d\n%s: %s  |  %s: %s\n%s: %s  |  %s: %d" % [
-		I18n.t("lbl_hp"), GameState.hp, GameState.get_max_hp(),
-		I18n.t("lbl_mp"), GameState.mp, GameState.get_max_mp(),
-		I18n.t("lbl_atk"), GameState.get_atk(),
-		I18n.t("lbl_def"), GameState.get_def(),
-		I18n.t("lbl_mag"), GameState.get_mag(),
-		I18n.t("lbl_spd"), GameState.get_spd(),
-		I18n.t("lbl_weapon"), w_name,
-		I18n.t("lbl_armor"), a_name,
-		I18n.t("lbl_house"), h_name,
-		I18n.t("lbl_potions"), GameState.potions
-	]
+		0: return Color(1.0, 0.96, 0.86, 0.06)
+		1: return Color(1.0, 1.0, 1.0, 0.0)
+		2: return Color(0.96, 0.56, 0.24, 0.24)
+		_: return Color(0.10, 0.12, 0.32, 0.42)
 
 func _run_activity(kind: String, arg: Variant = null) -> void:
 	if _activity_busy:
 		return
 	var plan: Dictionary = GameState.plan_activity(kind, arg)
 	if plan.has("error"):
-		GameState.add_log(str(plan["error"]))
 		if _speech_lbl and is_instance_valid(_speech_lbl):
 			_speech_lbl.text = str(plan["error"])
-		_tap_bounce = 1.0
 		AudioSynth.play("hit")
 		return
 	_activity_busy = true
@@ -110,20 +77,20 @@ func _run_activity(kind: String, arg: Variant = null) -> void:
 		if bool(res.get("triggerDuel", false)):
 			GameState.start_rival_duel()
 		else:
-			_full_rebuild("")
+			_rebuild("")
 	)
 	add_child(overlay)
 	GameState.sync_web_debug({"activityRunning": kind})
 
-func _full_rebuild(_loc: String) -> void:
-	_shop_timer_label = null
+func _rebuild(_loc: String) -> void:
+	_shop_timer_lbl = null
 	_collect_btn = null
 	for ch in get_children():
 		if _activity_busy and ch.has_signal("finished"):
 			continue
 		ch.queue_free()
 
-	# 1. Illustrated Fantasy Town Background + Dynamic Morning/Noon/Dusk/Night Tint
+	# Full-screen illustrated fantasy town background!
 	var bg_tex: TextureRect = TextureRect.new()
 	bg_tex.set_anchors_preset(Control.PRESET_FULL_RECT)
 	bg_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -139,119 +106,22 @@ func _full_rebuild(_loc: String) -> void:
 	time_veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(time_veil)
 
-	var margin: MarginContainer = MarginContainer.new()
-	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
-	margin.add_theme_constant_override("margin_left", 16)
-	margin.add_theme_constant_override("margin_right", 16)
-	margin.add_theme_constant_override("margin_top", 12)
-	margin.add_theme_constant_override("margin_bottom", 12)
-	add_child(margin)
-
-	var root_v: VBoxContainer = VBoxContainer.new()
-	root_v.add_theme_constant_override("separation", 10)
-	margin.add_child(root_v)
-
-	# 2. Top Walnut Wood & Gold Status Bar
-	var top_bar: PanelContainer = PanelContainer.new()
-	top_bar.add_theme_stylebox_override("panel", UITheme.make_wood_bar(12))
-	root_v.add_child(top_bar)
-
-	var top_h: HBoxContainer = HBoxContainer.new()
-	top_h.add_theme_constant_override("separation", 10)
-	top_bar.add_child(top_h)
-
-	var day_pill: PanelContainer = PanelContainer.new()
-	day_pill.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.GOLD, UITheme.GOLD_BRIGHT, 8, 6))
-	top_h.add_child(day_pill)
-
-	_day_badge = Label.new()
-	_day_badge.text = I18n.tf("lbl_day", [GameState.day]) + " · " + GameState.get_time_slot_label()
-	_day_badge.add_theme_font_size_override("font_size", 15)
-	_day_badge.add_theme_color_override("font_color", UITheme.INK)
-	day_pill.add_child(_day_badge)
-
-	_status_label = Label.new()
-	_status_label.text = _format_resources()
-	_status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_status_label.add_theme_font_size_override("font_size", 14)
-	_status_label.add_theme_color_override("font_color", UITheme.GOLD_BRIGHT)
-	top_h.add_child(_status_label)
-
-	for loc_pair in [["zh-TW", "繁中"], ["en", "EN"], ["ja", "日本語"]]:
-		var lb: Button = Button.new()
-		lb.text = str(loc_pair[1])
-		var code: String = str(loc_pair[0])
-		UITheme.style_button(lb, UITheme.GOLD_BRIGHT, I18n.locale == code)
-		lb.pressed.connect(func():
-			AudioSynth.play("click")
-			I18n.set_locale(code)
-		)
-		top_h.add_child(lb)
-
-	var diary_btn: Button = Button.new()
-	diary_btn.text = I18n.t("btn_close") if show_diary else I18n.t("btn_diary")
-	UITheme.style_button(diary_btn, UITheme.SAPPHIRE, show_diary)
-	diary_btn.pressed.connect(func():
-		AudioSynth.play("click")
-		show_diary = not show_diary
-		_full_rebuild("")
-	)
-	top_h.add_child(diary_btn)
-
-	var save_btn: Button = Button.new()
-	save_btn.text = I18n.t("btn_save")
-	UITheme.style_button(save_btn, UITheme.EMERALD, true)
-	save_btn.pressed.connect(func():
-		AudioSynth.play("coin")
-		GameState.save_game()
-		GameState.add_log(I18n.t("msg_saved"))
-		if _speech_lbl: _speech_lbl.text = I18n.t("msg_saved")
-	)
-	top_h.add_child(save_btn)
-
-	var title_btn: Button = Button.new()
-	title_btn.text = I18n.t("btn_title")
-	UITheme.style_button(title_btn, UITheme.WOOD_LIGHT, false)
-	title_btn.pressed.connect(func():
-		AudioSynth.play("click")
-		GameState.save_game()
-		emit_signal("back_to_title")
-	)
-	top_h.add_child(title_btn)
-
-	# 3. BODY: Left Heroine Stage (BIG Standee + Bubble + Parchment Stat Card) | Right Schedule Board
-	var body_h: HBoxContainer = HBoxContainer.new()
-	body_h.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body_h.add_theme_constant_override("separation", 16)
-	root_v.add_child(body_h)
-
-	# LEFT STAGE — Princess Maker 4 Resident AI Girl Standee!
-	var stage_v: VBoxContainer = VBoxContainer.new()
-	stage_v.custom_minimum_size = Vector2(415, 0)
-	stage_v.add_theme_constant_override("separation", 6)
-	body_h.add_child(stage_v)
-
-	var bubble: PanelContainer = PanelContainer.new()
-	bubble.add_theme_stylebox_override("panel", UITheme.make_bubble())
-	stage_v.add_child(bubble)
-
-	_speech_lbl = Label.new()
-	_speech_lbl.text = GameState.get_apostle_greeting()
-	_speech_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_speech_lbl.add_theme_font_size_override("font_size", 14)
-	_speech_lbl.add_theme_color_override("font_color", UITheme.INK)
-	bubble.add_child(_speech_lbl)
-
-	# Clickable big transparent standee right over the town street!
-	var standee_wrap: Control = Control.new()
-	standee_wrap.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	standee_wrap.gui_input.connect(func(ev):
+	# Resident heroine standee visible over town square (shifts gently when drawer opens)
+	var st_wrap: Control = Control.new()
+	st_wrap.set_anchors_preset(Control.PRESET_FULL_RECT)
+	if active_spot == "hub":
+		st_wrap.offset_left = 400; st_wrap.offset_right = -200
+	else:
+		st_wrap.offset_left = 240; st_wrap.offset_right = -630
+	st_wrap.offset_top = 92; st_wrap.offset_bottom = -8
+	st_wrap.gui_input.connect(func(ev):
 		if ev is InputEventMouseButton and ev.pressed:
 			_tap_bounce = 1.0
 			AudioSynth.play("click")
-			_speech_lbl.text = GameState.get_apostle_greeting()
+			if _speech_lbl and is_instance_valid(_speech_lbl):
+				_speech_lbl.text = GameState.get_apostle_greeting()
 	)
-	stage_v.add_child(standee_wrap)
+	add_child(st_wrap)
 
 	_standee_rect = TextureRect.new()
 	_standee_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -260,357 +130,432 @@ func _full_rebuild(_loc: String) -> void:
 	var st_tex: Texture2D = load("res://assets/standees/%s.webp" % GameState.apostle_id)
 	if st_tex:
 		_standee_rect.texture = st_tex
-	standee_wrap.add_child(_standee_rect)
+	st_wrap.add_child(_standee_rect)
 
-	# Compact Parchment Stats & Condition Card underneath standee
-	var stat_card: PanelContainer = PanelContainer.new()
-	stat_card.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.PARCHMENT, UITheme.WOOD_FRAME, 12, 10))
-	stage_v.add_child(stat_card)
+	# Slim Floating Top Bar
+	var top_bar: PanelContainer = PanelContainer.new()
+	top_bar.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	top_bar.offset_left = 18; top_bar.offset_right = -18; top_bar.offset_top = 12; top_bar.offset_bottom = 60
+	top_bar.add_theme_stylebox_override("panel", UITheme.make_glass_panel(Color(0.11, 0.08, 0.05, 0.74), Color(0.96, 0.82, 0.48, 0.74), 12, 8))
+	add_child(top_bar)
 
-	var sv: VBoxContainer = VBoxContainer.new()
-	sv.add_theme_constant_override("separation", 5)
-	stat_card.add_child(sv)
+	var top_h: HBoxContainer = HBoxContainer.new()
+	top_h.add_theme_constant_override("separation", 8)
+	top_bar.add_child(top_h)
 
-	var head_row: HBoxContainer = HBoxContainer.new()
-	sv.add_child(head_row)
+	var loc_l: Label = Label.new()
+	loc_l.text = I18n.t("town_" + GameState.town_id) + "  ·  " + I18n.tf("lbl_day", [GameState.day]) + " " + GameState.get_time_slot_label()
+	loc_l.add_theme_font_size_override("font_size", 14)
+	loc_l.add_theme_color_override("font_color", UITheme.GOLD_BRIGHT)
+	top_h.add_child(loc_l)
 
-	var name_l: Label = Label.new()
-	name_l.text = "%s  ·  %s Lv.%d" % [I18n.t("apostle_" + GameState.apostle_id), I18n.t("job_" + GameState.job_id), GameState.level]
-	name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	name_l.add_theme_font_size_override("font_size", 15)
-	name_l.add_theme_color_override("font_color", UITheme.WOOD_FRAME)
-	head_row.add_child(name_l)
+	_res_lbl = Label.new()
+	_res_lbl.text = "%s: %d G   |   %s: %d   |   %s: %d   |   %s: %d" % [
+		I18n.t("lbl_gold"), GameState.gold,
+		I18n.t("lbl_fame"), GameState.fame,
+		I18n.t("lbl_prosperity"), GameState.town_prosperity,
+		I18n.t("lbl_ingredients"), GameState.ingredients
+	]
+	_res_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_res_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_res_lbl.add_theme_font_size_override("font_size", 13)
+	_res_lbl.add_theme_color_override("font_color", Color(0.99, 0.96, 0.88))
+	top_h.add_child(_res_lbl)
 
-	var story_b: Button = Button.new()
-	story_b.text = I18n.t("story_done") if GameState.story_chapter_done else I18n.t("btn_story_event")
-	story_b.disabled = GameState.story_chapter_done
-	UITheme.style_button(story_b, UITheme.GOLD, not GameState.story_chapter_done)
-	story_b.pressed.connect(func(): _run_activity("evt_story"))
-	head_row.add_child(story_b)
+	var mute_b: Button = Button.new()
+	mute_b.text = I18n.t("btn_audio_off") if AudioSynth.muted else I18n.t("btn_audio_on")
+	UITheme.style_glass_button(mute_b, Color(0.55, 0.86, 1.0), not AudioSynth.muted)
+	mute_b.pressed.connect(func():
+		AudioSynth.set_muted(not AudioSynth.muted)
+		_rebuild("")
+	)
+	top_h.add_child(mute_b)
 
-	# Mood & Fatigue bars
-	var cond_h: HBoxContainer = HBoxContainer.new()
-	cond_h.add_theme_constant_override("separation", 10)
-	sv.add_child(cond_h)
-
-	var mood_res: Dictionary = _make_mini_bar(I18n.t("lbl_mood"), float(GameState.mood) / 100.0, UITheme.EMERALD_LIGHT)
-	cond_h.add_child(mood_res["wrap"] as Control)
-	_mood_bar = mood_res["fill"] as ColorRect
-
-	var fat_res: Dictionary = _make_mini_bar(I18n.t("lbl_fatigue"), float(GameState.fatigue) / 100.0, UITheme.CRIMSON)
-	cond_h.add_child(fat_res["wrap"] as Control)
-	_fatigue_bar = fat_res["fill"] as ColorRect
-
-	_stats_label = Label.new()
-	_stats_label.text = _format_stats_text()
-	_stats_label.add_theme_font_size_override("font_size", 12)
-	_stats_label.add_theme_color_override("font_color", UITheme.INK)
-	sv.add_child(_stats_label)
-
-	# RIGHT SIDE: Tabs + Parchment Schedule / Diary Board
-	var right_v: VBoxContainer = VBoxContainer.new()
-	right_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right_v.add_theme_constant_override("separation", 8)
-	body_h.add_child(right_v)
-
-	var tabs_row: HBoxContainer = HBoxContainer.new()
-	tabs_row.add_theme_constant_override("separation", 6)
-	right_v.add_child(tabs_row)
-
-	for td in [
-		["street", "tab_street", UITheme.GOLD],
-		["shop", "tab_shop", UITheme.EMERALD],
-		["market", "tab_market", UITheme.SAPPHIRE],
-		["home", "tab_home", UITheme.AMBER],
-		["guild", "tab_guild", UITheme.CRIMSON]
-	]:
-		var tid: String = str(td[0])
-		var tb: Button = Button.new()
-		tb.text = I18n.t(str(td[1]))
-		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		UITheme.style_button(tb, td[2] as Color, active_tab == tid and not show_diary)
-		tb.pressed.connect(func():
+	for loc_pair in [["zh-TW", "繁中"], ["en", "EN"], ["ja", "日本語"]]:
+		var lb: Button = Button.new()
+		lb.text = str(loc_pair[1])
+		var code: String = str(loc_pair[0])
+		UITheme.style_glass_button(lb, UITheme.GOLD_BRIGHT, I18n.locale == code)
+		lb.pressed.connect(func():
 			AudioSynth.play("click")
-			show_diary = false
-			active_tab = tid
-			_full_rebuild("")
+			I18n.set_locale(code)
 		)
-		tabs_row.add_child(tb)
+		top_h.add_child(lb)
 
-	var content_panel: PanelContainer = PanelContainer.new()
-	content_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	content_panel.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.PARCHMENT, UITheme.WOOD_FRAME, 14, 16))
-	right_v.add_child(content_panel)
+	var home_top: Button = Button.new()
+	home_top.text = I18n.t("btn_go_home")
+	UITheme.style_glass_button(home_top, UITheme.EMERALD_LIGHT, true)
+	home_top.pressed.connect(func():
+		AudioSynth.play("click")
+		emit_signal("go_to_home")
+	)
+	top_h.add_child(home_top)
 
-	var c_scroll: ScrollContainer = ScrollContainer.new()
-	c_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	c_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	content_panel.add_child(c_scroll)
+	# LEFT SLIM TOWN LOCATION HUB (Clean Spatial Map Menu!)
+	var nav_panel: PanelContainer = PanelContainer.new()
+	nav_panel.set_anchors_preset(Control.PRESET_LEFT_WIDE)
+	nav_panel.offset_left = 18; nav_panel.offset_right = 248
+	nav_panel.offset_top = 74; nav_panel.offset_bottom = -20
+	nav_panel.add_theme_stylebox_override("panel", UITheme.make_glass_panel(Color(0.11, 0.08, 0.05, 0.72), Color(0.96, 0.82, 0.48, 0.70), 14, 12))
+	add_child(nav_panel)
 
-	_tab_content = VBoxContainer.new()
-	_tab_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_tab_content.add_theme_constant_override("separation", 10)
-	c_scroll.add_child(_tab_content)
+	var nv: VBoxContainer = VBoxContainer.new()
+	nv.add_theme_constant_override("separation", 8)
+	nav_panel.add_child(nv)
 
-	if show_diary:
-		_build_diary_panel()
-	else:
-		match active_tab:
-			"street": _build_street_tab()
-			"shop": _build_shop_tab()
-			"market": _build_market_tab()
-			"home": _build_home_tab()
-			"guild": _build_guild_tab()
+	var nav_hdr: Label = Label.new()
+	nav_hdr.text = I18n.t("loc_town")
+	nav_hdr.add_theme_font_size_override("font_size", 16)
+	nav_hdr.add_theme_color_override("font_color", UITheme.GOLD_BRIGHT)
+	nv.add_child(nav_hdr)
 
-	GameState.sync_web_debug({"tab": active_tab})
+	var cls_tag: Label = Label.new()
+	cls_tag.text = GameState.player_name + " · " + GameState.get_job_display()
+	cls_tag.add_theme_font_size_override("font_size", 12)
+	cls_tag.add_theme_color_override("font_color", Color(0.92, 0.88, 0.78))
+	nv.add_child(cls_tag)
 
-func _make_mini_bar(label_txt: String, ratio: float, fill_col: Color) -> Dictionary:
+	nv.add_child(HSeparator.new())
+
+	var spots: Array = [
+		["guild", I18n.t("tab_guild"), Color(0.45, 0.82, 1.0)],
+		["shop", I18n.t("tab_shop"), UITheme.GOLD_BRIGHT],
+		["market", I18n.t("tab_market"), Color(0.42, 0.88, 0.68)],
+		["gear", I18n.t("tab_gear"), Color(0.96, 0.68, 0.42)],
+		["street", I18n.t("tab_street"), Color(0.84, 0.72, 0.98)]
+	]
+	for sp in spots:
+		var sid: String = str(sp[0])
+		var sb: Button = Button.new()
+		sb.text = str(sp[1]) + ("  *" if sid == "guild" and GameState.job_id == "" else "")
+		sb.custom_minimum_size = Vector2(0, 42)
+		sb.add_theme_font_size_override("font_size", 14)
+		UITheme.style_glass_button(sb, sp[2] as Color, active_spot == sid)
+		sb.pressed.connect(func():
+			AudioSynth.play("click")
+			active_spot = sid
+			_rebuild("")
+		)
+		nv.add_child(sb)
+
+	var dng_b: Button = Button.new()
+	dng_b.text = I18n.tf("guild_enter_dungeon", [GameState.dungeon_floor])
+	dng_b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	dng_b.custom_minimum_size = Vector2(0, 50)
+	UITheme.style_glass_button(dng_b, UITheme.CRIMSON, true)
+	dng_b.pressed.connect(func():
+		GameState.start_dungeon_expedition()
+	)
+	nv.add_child(dng_b)
+
+	var sp_flex: Control = Control.new()
+	sp_flex.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	nv.add_child(sp_flex)
+
+	var claim_n: int = GameState.get_claimable_quest_count()
+	var qb: Button = Button.new()
+	qb.text = I18n.t("btn_quests") + ((" (%d!)" % claim_n) if claim_n > 0 else "")
+	UITheme.style_glass_button(qb, UITheme.GOLD_BRIGHT if claim_n > 0 else Color(0.55, 0.84, 0.98), claim_n > 0)
+	qb.pressed.connect(func():
+		AudioSynth.play("click")
+		ChronicleModals.show_quest_modal(self, func(): _rebuild(""))
+	)
+	nv.add_child(qb)
+
+	var home_b: Button = Button.new()
+	home_b.text = "<< " + I18n.t("btn_go_home")
+	home_b.custom_minimum_size = Vector2(0, 44)
+	UITheme.style_glass_button(home_b, UITheme.EMERALD_LIGHT, true)
+	home_b.pressed.connect(func():
+		AudioSynth.play("click")
+		emit_signal("go_to_home")
+	)
+	nv.add_child(home_b)
+
+	# Speech Bubble (compact on hub or above standee)
+	var bubble: PanelContainer = PanelContainer.new()
+	bubble.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	bubble.offset_left = 266; bubble.offset_right = 630 if active_spot != "hub" else 900
+	bubble.offset_top = 74; bubble.offset_bottom = 132
+	bubble.add_theme_stylebox_override("panel", UITheme.make_bubble())
+	add_child(bubble)
+
+	_speech_lbl = Label.new()
+	_speech_lbl.text = GameState.get_apostle_greeting()
+	_speech_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_speech_lbl.add_theme_font_size_override("font_size", 13)
+	_speech_lbl.add_theme_color_override("font_color", UITheme.INK)
+	bubble.add_child(_speech_lbl)
+
+	# RIGHT PARCHMENT DRAWER — Opens cleanly for the selected town location!
+	if active_spot != "hub":
+		var drawer: PanelContainer = PanelContainer.new()
+		drawer.set_anchors_preset(Control.PRESET_RIGHT_WIDE)
+		drawer.offset_left = -618; drawer.offset_right = -18
+		drawer.offset_top = 74; drawer.offset_bottom = -20
+		drawer.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.PARCHMENT, UITheme.WOOD_FRAME, 14, 16))
+		add_child(drawer)
+
+		var outer_v: VBoxContainer = VBoxContainer.new()
+		outer_v.add_theme_constant_override("separation", 10)
+		drawer.add_child(outer_v)
+
+		var dh: HBoxContainer = HBoxContainer.new()
+		outer_v.add_child(dh)
+		var dt: Label = Label.new()
+		dt.text = I18n.t("tab_" + active_spot)
+		dt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		dt.add_theme_font_size_override("font_size", 20)
+		dt.add_theme_color_override("font_color", UITheme.WOOD_FRAME)
+		dh.add_child(dt)
+
+		var close_b: Button = Button.new()
+		close_b.text = I18n.t("btn_close")
+		UITheme.style_button(close_b, UITheme.WOOD_LIGHT, false)
+		close_b.pressed.connect(func():
+			AudioSynth.play("click")
+			active_spot = "hub"
+			_rebuild("")
+		)
+		dh.add_child(close_b)
+
+		var scroll: ScrollContainer = ScrollContainer.new()
+		scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		outer_v.add_child(scroll)
+
+		var body_v: VBoxContainer = VBoxContainer.new()
+		body_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		body_v.add_theme_constant_override("separation", 8)
+		scroll.add_child(body_v)
+
+		match active_spot:
+			"guild": _build_guild_panel(body_v)
+			"shop": _build_shop_panel(body_v)
+			"market": _build_market_panel(body_v)
+			"gear": _build_gear_panel(body_v)
+			"street": _build_street_panel(body_v)
+
+func _add_card_row(parent: VBoxContainer, title: String, sub: String, btn_text: String, accent: Color, disabled: bool, on_click: Callable) -> void:
+	var c: PanelContainer = PanelContainer.new()
+	c.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.PARCHMENT_CARD, accent.darkened(0.18), 10, 10))
+	parent.add_child(c)
 	var h: HBoxContainer = HBoxContainer.new()
-	h.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	h.add_theme_constant_override("separation", 6)
-	var l: Label = Label.new()
-	l.text = label_txt
-	l.add_theme_font_size_override("font_size", 12)
-	l.add_theme_color_override("font_color", UITheme.INK_SOFT)
-	h.add_child(l)
-	var bg: Panel = Panel.new()
-	bg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bg.custom_minimum_size = Vector2(70, 14)
-	var sb: StyleBoxFlat = StyleBoxFlat.new()
-	sb.bg_color = UITheme.PARCHMENT_DARK
-	sb.border_color = UITheme.WOOD_FRAME
-	sb.set_border_width_all(1)
-	sb.set_corner_radius_all(6)
-	bg.add_theme_stylebox_override("panel", sb)
-	h.add_child(bg)
-	var fill: ColorRect = ColorRect.new()
-	fill.color = fill_col
-	fill.set_anchors_preset(Control.PRESET_LEFT_WIDE)
-	fill.offset_left = 2; fill.offset_top = 2; fill.offset_bottom = -2
-	fill.anchor_right = clampf(ratio, 0.0, 1.0)
-	bg.add_child(fill)
-	return {"wrap": h, "fill": fill}
-
-func _add_header(text: String, col: Color = UITheme.WOOD_FRAME) -> void:
-	var l: Label = Label.new()
-	l.text = text
-	l.add_theme_font_size_override("font_size", 19)
-	l.add_theme_color_override("font_color", col)
-	_tab_content.add_child(l)
-
-func _add_action_card(title: String, desc: String, btn_txt: String, accent: Color, disabled: bool, cb: Callable) -> void:
-	var card: PanelContainer = PanelContainer.new()
-	card.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.PARCHMENT_CARD, accent.darkened(0.15), 10, 10))
-	_tab_content.add_child(card)
-	var row: HBoxContainer = HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
-	card.add_child(row)
+	h.add_theme_constant_override("separation", 10)
+	c.add_child(h)
 	var v: VBoxContainer = VBoxContainer.new()
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(v)
+	v.add_theme_constant_override("separation", 2)
+	h.add_child(v)
 	var tl: Label = Label.new()
 	tl.text = title
-	tl.add_theme_font_size_override("font_size", 15)
+	tl.add_theme_font_size_override("font_size", 14)
 	tl.add_theme_color_override("font_color", UITheme.INK)
 	v.add_child(tl)
-	if desc != "":
-		var dl: Label = Label.new()
-		dl.text = desc
-		dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		dl.add_theme_font_size_override("font_size", 12)
-		dl.add_theme_color_override("font_color", UITheme.INK_SOFT)
-		v.add_child(dl)
+	if sub != "":
+		var sl: Label = Label.new()
+		sl.text = sub
+		sl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		sl.add_theme_font_size_override("font_size", 12)
+		sl.add_theme_color_override("font_color", UITheme.INK_SOFT)
+		v.add_child(sl)
 	var b: Button = Button.new()
-	b.text = btn_txt
+	b.text = btn_text
 	b.disabled = disabled
-	b.custom_minimum_size = Vector2(148, 38)
-	UITheme.style_button(b, accent, not disabled)
-	b.pressed.connect(cb)
-	row.add_child(b)
+	b.custom_minimum_size = Vector2(128, 38)
+	UITheme.style_button(b, accent, true)
+	b.pressed.connect(on_click)
+	h.add_child(b)
 
-func _build_diary_panel() -> void:
-	_add_header(I18n.t("btn_diary"), UITheme.WOOD_FRAME)
-	for entry in GameState.recent_logs:
-		var card: PanelContainer = PanelContainer.new()
-		card.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.PARCHMENT_SOFT, UITheme.GOLD_DIM, 8, 8))
-		_tab_content.add_child(card)
-		var l: Label = Label.new()
-		l.text = entry
-		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		l.add_theme_font_size_override("font_size", 13)
-		l.add_theme_color_override("font_color", UITheme.INK)
-		card.add_child(l)
+func _build_guild_panel(parent: VBoxContainer) -> void:
+	# 1. Class Selection & Free Switching (MOVED OUT OF CREATION!)
+	var cls_hdr: Label = Label.new()
+	cls_hdr.text = I18n.t("guild_class_title") + "  ·  " + I18n.t("guild_class_current") + ": " + GameState.get_job_display()
+	cls_hdr.add_theme_font_size_override("font_size", 15)
+	cls_hdr.add_theme_color_override("font_color", UITheme.SAPPHIRE)
+	parent.add_child(cls_hdr)
 
-func _build_street_tab() -> void:
-	_add_header(I18n.t("town_" + GameState.town_id) + " — " + I18n.t("tab_street"), UITheme.WOOD_FRAME)
-	var desc: Label = Label.new()
-	desc.text = I18n.t("town_desc_" + GameState.town_id)
-	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	desc.add_theme_color_override("font_color", UITheme.INK_SOFT)
-	_tab_content.add_child(desc)
+	for jb in ["mage", "swordsman", "rogue"]:
+		var is_active: bool = (GameState.job_id == jb)
+		_add_card_row(
+			parent,
+			I18n.t("job_" + jb),
+			I18n.t("job_desc_" + jb),
+			I18n.t("guild_class_active") if is_active else I18n.t("guild_choose_btn"),
+			UITheme.SAPPHIRE if is_active else UITheme.GOLD,
+			is_active,
+			func():
+				GameState.select_class(jb)
+				_rebuild("")
+		)
 
-	_add_action_card(I18n.t("evt_lost_child"), I18n.t("act_cost_slot"), I18n.t("act_go"), UITheme.EMERALD, false, func(): _run_activity("evt_lost_child"))
-	_add_action_card(I18n.t("evt_civic_aid"), I18n.t("act_cost_slot"), I18n.t("act_go"), UITheme.SAPPHIRE, false, func(): _run_activity("evt_civic_aid"))
-	_add_action_card(I18n.t("evt_train"), I18n.t("act_cost_slot"), I18n.t("act_train"), UITheme.AMBER, false, func(): _run_activity("evt_train"))
-	_add_action_card(I18n.t("evt_steal"), I18n.t("act_cost_slot"), I18n.t("act_sneak"), UITheme.CRIMSON, false, func(): _run_activity("evt_steal"))
-	_add_action_card(I18n.t("evt_duel"), I18n.t("battle_duel_title"), I18n.t("act_duel"), UITheme.CRIMSON, false, func(): GameState.start_rival_duel())
+	parent.add_child(HSeparator.new())
 
-func _build_shop_tab() -> void:
+	# 2. Party Roster & Recruitable Companions
+	var p_hdr: HBoxContainer = HBoxContainer.new()
+	parent.add_child(p_hdr)
+	var pt_l: Label = Label.new()
+	pt_l.text = I18n.tf("guild_party_title", [GameState.party.size()])
+	pt_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pt_l.add_theme_font_size_override("font_size", 15)
+	pt_l.add_theme_color_override("font_color", UITheme.WOOD_FRAME)
+	p_hdr.add_child(pt_l)
+
+	var ref_b: Button = Button.new()
+	ref_b.text = I18n.tf("guild_refresh", [25])
+	UITheme.style_button(ref_b, UITheme.GOLD, false)
+	ref_b.pressed.connect(func():
+		GameState.refresh_guild_candidates(false)
+		_rebuild("")
+	)
+	p_hdr.add_child(ref_b)
+
+	for i in range(GameState.party.size()):
+		var m: Dictionary = GameState.party[i]
+		var idx_d: int = i
+		_add_card_row(
+			parent,
+			"%s [%s Lv.%d]" % [str(m.get(I18n.locale, m["en"])), str(m["rank"]), int(m["level"])],
+			"%s %d  ·  %s %d" % [I18n.t("lbl_hp"), int(m["max_hp"]), I18n.t("lbl_atk"), int(m["atk"])],
+			I18n.t("guild_dismiss"),
+			UITheme.CRIMSON,
+			false,
+			func():
+				GameState.dismiss_party_member(idx_d)
+				_rebuild("")
+		)
+
+	for i in range(GameState.guild_candidates.size()):
+		var c: Dictionary = GameState.guild_candidates[i]
+		var idx_c: int = i
+		_add_card_row(
+			parent,
+			"%s [%s Lv.%d]" % [str(c.get(I18n.locale, c["en"])), str(c["rank"]), int(c["level"])],
+			"%s %d  ·  %s %d" % [I18n.t("lbl_hp"), int(c["max_hp"]), I18n.t("lbl_atk"), int(c["atk"])],
+			I18n.tf("guild_recruit", [int(c["cost"])]),
+			UITheme.EMERALD,
+			GameState.party.size() >= 3 or GameState.gold < int(c["cost"]),
+			func(): _run_activity("guild_recruit", idx_c)
+		)
+
+func _build_shop_panel(parent: VBoxContainer) -> void:
 	if GameState.shop_type == "":
-		_add_header(I18n.t("shop_choose_title"), UITheme.EMERALD)
+		var hdr: Label = Label.new()
+		hdr.text = I18n.t("shop_choose_title")
+		hdr.add_theme_font_size_override("font_size", 15)
+		hdr.add_theme_color_override("font_color", UITheme.WOOD_FRAME)
+		parent.add_child(hdr)
 		for st in ["cafe", "bistro", "bakery"]:
-			var st_key: String = str(st)
-			_add_action_card(
-				I18n.t("shop_" + st_key),
+			var st_id: String = st
+			_add_card_row(
+				parent,
+				I18n.t("shop_" + st),
 				I18n.tf("shop_open_btn", [120]),
 				I18n.t("act_go"),
-				UITheme.EMERALD, GameState.gold < 120,
-				func(): _run_activity("shop_open", st_key)
+				UITheme.EMERALD,
+				GameState.gold < 120,
+				func(): _run_activity("shop_open", st_id)
 			)
 		return
 
-	_add_header(I18n.t("shop_" + GameState.shop_type) + " — " + GameState.get_current_recipe_name(), UITheme.EMERALD)
-	var info: Label = Label.new()
-	info.text = "Recipes Lv.%d/5  |  Staff %d/4  |  Price %d G  |  %s: %d" % [
-		GameState.shop_recipes, GameState.shop_staff, GameState.get_sale_price(),
-		I18n.t("lbl_ingredients"), GameState.ingredients
+	var info_l: Label = Label.new()
+	var unit_txt: String = "份" if I18n.locale == "zh-TW" else ("unit" if I18n.locale == "en" else "個")
+	info_l.text = "%s  ·  %s (Lv.%d/5)  ·  %d G / %s" % [
+		I18n.t("shop_" + GameState.shop_type),
+		GameState.get_current_recipe_name(),
+		GameState.shop_recipes,
+		GameState.get_sale_price(),
+		unit_txt
 	]
-	info.add_theme_color_override("font_color", UITheme.SAPPHIRE)
-	_tab_content.add_child(info)
+	info_l.add_theme_font_size_override("font_size", 14)
+	info_l.add_theme_color_override("font_color", UITheme.WOOD_FRAME)
+	parent.add_child(info_l)
 
-	_shop_timer_label = Label.new()
-	_shop_timer_label.text = I18n.tf("shop_restock_wait", [int(ceilf(GameState.restock_timer))]) if GameState.restock_timer > 0.0 else I18n.t("shop_restock_ready")
-	_shop_timer_label.add_theme_color_override("font_color", UITheme.INK_SOFT)
-	_tab_content.add_child(_shop_timer_label)
-
-	_add_action_card(I18n.t("shop_shift"), I18n.t("act_cost_slot"), I18n.t("act_shift"), UITheme.GOLD, GameState.ingredients < 2, func(): _run_activity("shop_shift"))
+	_shop_timer_lbl = Label.new()
+	_shop_timer_lbl.text = I18n.t("shop_restock_ready")
+	_shop_timer_lbl.add_theme_font_size_override("font_size", 12)
+	_shop_timer_lbl.add_theme_color_override("font_color", UITheme.INK_SOFT)
+	parent.add_child(_shop_timer_lbl)
 
 	_collect_btn = Button.new()
 	_collect_btn.text = I18n.tf("shop_collect", [GameState.pending_revenue])
 	_collect_btn.disabled = GameState.pending_revenue <= 0
-	UITheme.style_button(_collect_btn, UITheme.GOLD, GameState.pending_revenue > 0)
+	UITheme.style_button(_collect_btn, UITheme.GOLD, true)
 	_collect_btn.pressed.connect(func():
 		GameState.collect_revenue()
-		_full_rebuild("")
+		_on_state_changed()
 	)
-	_tab_content.add_child(_collect_btn)
+	parent.add_child(_collect_btn)
 
-	var r_cost: int = GameState.get_restock_cost()
-	_add_action_card(I18n.tf("shop_restock", [r_cost]), I18n.t("act_cost_slot"), I18n.t("act_restock"), UITheme.CYAN, GameState.gold < r_cost, func(): _run_activity("shop_restock"))
+	_add_card_row(parent, I18n.t("shop_shift"), "", I18n.t("act_shift"), UITheme.GOLD, GameState.ingredients < 2, func(): _run_activity("shop_shift"))
+	var dev_cost: int = 80 + GameState.shop_recipes * 65
+	_add_card_row(parent, I18n.tf("shop_develop", [dev_cost]), "", I18n.t("act_develop"), UITheme.EMERALD, GameState.shop_recipes >= 5 or GameState.gold < dev_cost, func(): _run_activity("shop_develop"))
+	var rs_cost: int = GameState.get_restock_cost()
+	_add_card_row(parent, I18n.tf("shop_restock", [rs_cost]), "", I18n.t("act_restock"), UITheme.CYAN, GameState.gold < rs_cost, func(): _run_activity("shop_restock"))
+	var hr_cost: int = 110 + GameState.shop_staff * 95
+	var st_lbl: String = ("店員 %d / 4" if I18n.locale == "zh-TW" else ("Staff %d / 4" if I18n.locale == "en" else "スタッフ %d / 4")) % GameState.shop_staff
+	_add_card_row(parent, I18n.tf("shop_hire", [hr_cost]), st_lbl, I18n.t("act_hire"), UITheme.SAPPHIRE, GameState.shop_staff >= 4 or GameState.gold < hr_cost, func(): _run_activity("shop_hire"))
 
-	var d_cost: int = 80 + GameState.shop_recipes * 65
-	_add_action_card(I18n.tf("shop_develop", [d_cost]), I18n.t("act_cost_slot"), I18n.t("act_develop"), UITheme.EMERALD, GameState.shop_recipes >= 5 or GameState.gold < d_cost, func(): _run_activity("shop_develop"))
+func _build_market_panel(parent: VBoxContainer) -> void:
+	var rate_l: Label = Label.new()
+	rate_l.text = I18n.tf("market_desc", [GameState.market_ingredient_price])
+	rate_l.add_theme_font_size_override("font_size", 15)
+	rate_l.add_theme_color_override("font_color", UITheme.WOOD_FRAME)
+	parent.add_child(rate_l)
 
-	var h_cost: int = 110 + GameState.shop_staff * 95
-	_add_action_card(I18n.tf("shop_hire", [h_cost]), I18n.t("act_cost_slot"), I18n.t("act_hire"), UITheme.SAPPHIRE, GameState.shop_staff >= 4 or GameState.gold < h_cost, func(): _run_activity("shop_hire"))
-
-func _build_market_tab() -> void:
-	_add_header(I18n.t("market_potions"), UITheme.SAPPHIRE)
-	_add_action_card(I18n.t("lbl_potions") + " x1", "+55% HP", I18n.tf("btn_buy", [35]), UITheme.EMERALD, GameState.gold < 35, func():
-		GameState.buy_potion(1); _full_rebuild("")
-	)
 	var unit: int = maxi(5, GameState.market_ingredient_price - (2 if GameState.apostle_id == "deepseek" else 0))
-	_add_action_card(I18n.t("lbl_ingredients") + " x5", "%d G / unit" % unit, I18n.tf("btn_buy", [unit * 5]), UITheme.CYAN, GameState.gold < unit * 5, func():
-		GameState.buy_direct_ingredients(5); _full_rebuild("")
+	_add_card_row(parent, I18n.t("lbl_ingredients") + " x5", "", I18n.tf("btn_buy", [unit * 5]), UITheme.CYAN, GameState.gold < unit * 5, func():
+		GameState.buy_direct_ingredients(5)
+		_rebuild("")
 	)
-	_add_header(I18n.t("market_weapons"), UITheme.AMBER)
+	_add_card_row(parent, I18n.t("lbl_ingredients") + " x10", "", I18n.tf("btn_buy", [unit * 10]), UITheme.CYAN, GameState.gold < unit * 10, func():
+		GameState.buy_direct_ingredients(10)
+		_rebuild("")
+	)
+	var rs_cost: int = GameState.get_restock_cost()
+	_add_card_row(parent, I18n.tf("shop_restock", [rs_cost]), "", I18n.t("act_restock"), UITheme.GOLD, GameState.gold < rs_cost, func(): _run_activity("shop_restock"))
+
+func _build_gear_panel(parent: VBoxContainer) -> void:
+	var pot_hdr: Label = Label.new()
+	pot_hdr.text = I18n.t("market_potions")
+	pot_hdr.add_theme_font_size_override("font_size", 15)
+	pot_hdr.add_theme_color_override("font_color", UITheme.EMERALD)
+	parent.add_child(pot_hdr)
+
+	var ow_lbl: String = ("持有 %d" if I18n.locale == "zh-TW" else ("Owned: %d" if I18n.locale == "en" else "所持 %d")) % GameState.potions
+	_add_card_row(parent, I18n.t("lbl_potions") + " x1", ow_lbl, I18n.tf("btn_buy", [35]), UITheme.EMERALD, GameState.gold < 35, func():
+		GameState.buy_potion(1); _rebuild("")
+	)
+
+	var w_hdr: Label = Label.new()
+	w_hdr.text = I18n.t("market_weapons")
+	w_hdr.add_theme_font_size_override("font_size", 15)
+	w_hdr.add_theme_color_override("font_color", UITheme.CRIMSON)
+	parent.add_child(w_hdr)
 	for i in range(1, GameState.WEAPONS.size()):
 		var w: Dictionary = GameState.WEAPONS[i]
-		var owned: bool = GameState.weapon_tier >= i
-		var w_idx: int = i
-		_add_action_card(
-			str(w.get(I18n.locale, w["en"])),
-			"+%d ATK / +%d MAG" % [int(w["atk"]), int(w["mag"])],
-			I18n.t("btn_owned") if owned else I18n.tf("btn_buy", [int(w["cost"])]),
-			UITheme.GOLD, owned or GameState.gold < int(w["cost"]),
-			func():
-				if GameState.buy_weapon(w_idx): _full_rebuild("")
+		var owned: bool = (GameState.weapon_tier >= i)
+		var tier_i: int = i
+		_add_card_row(parent, str(w.get(I18n.locale, w["en"])), "ATK +%d  MAG +%d" % [int(w["atk"]), int(w["mag"])], I18n.t("btn_owned") if owned else I18n.tf("btn_buy", [int(w["cost"])]), UITheme.CRIMSON, owned or GameState.gold < int(w["cost"]), func():
+			GameState.buy_weapon(tier_i); _rebuild("")
 		)
-	_add_header(I18n.t("market_armors"), UITheme.SAPPHIRE)
+
+	var a_hdr: Label = Label.new()
+	a_hdr.text = I18n.t("market_armors")
+	a_hdr.add_theme_font_size_override("font_size", 15)
+	a_hdr.add_theme_color_override("font_color", UITheme.SAPPHIRE)
+	parent.add_child(a_hdr)
 	for i in range(1, GameState.ARMORS.size()):
 		var a: Dictionary = GameState.ARMORS[i]
-		var owned: bool = GameState.armor_tier >= i
-		var a_idx: int = i
-		_add_action_card(
-			str(a.get(I18n.locale, a["en"])),
-			"+%d DEF / +%d HP" % [int(a["def"]), int(a["hp"])],
-			I18n.t("btn_owned") if owned else I18n.tf("btn_buy", [int(a["cost"])]),
-			UITheme.SAPPHIRE, owned or GameState.gold < int(a["cost"]),
-			func():
-				if GameState.buy_armor(a_idx): _full_rebuild("")
+		var owned_a: bool = (GameState.armor_tier >= i)
+		var tier_a: int = i
+		_add_card_row(parent, str(a.get(I18n.locale, a["en"])), "DEF +%d  HP +%d" % [int(a["def"]), int(a["hp"])], I18n.t("btn_owned") if owned_a else I18n.tf("btn_buy", [int(a["cost"])]), UITheme.SAPPHIRE, owned_a or GameState.gold < int(a["cost"]), func():
+			GameState.buy_armor(tier_a); _rebuild("")
 		)
 
-func _build_home_tab() -> void:
-	var cur: Dictionary = GameState.HOUSES[GameState.house_tier]
-	_add_header(I18n.t("lbl_house") + "：" + str(cur.get(I18n.locale, cur["en"])), UITheme.WOOD_FRAME)
-	var b_lbl: Label = Label.new()
-	b_lbl.text = "+%d Max HP   |   +%d ATK/MAG/DEF" % [int(cur["bonus_hp"]), int(cur["bonus_stat"])]
-	b_lbl.add_theme_color_override("font_color", UITheme.EMERALD)
-	_tab_content.add_child(b_lbl)
-
-	_add_action_card(I18n.t("house_rest"), I18n.t("house_rest_sub"), I18n.t("act_rest"), UITheme.EMERALD, false, func(): _run_activity("home_rest"))
-	if GameState.house_tier < GameState.HOUSES.size() - 1:
-		var nxt: Dictionary = GameState.HOUSES[GameState.house_tier + 1]
-		var n_cost: int = int(nxt["cost"])
-		_add_action_card(
-			str(nxt.get(I18n.locale, nxt["en"])),
-			I18n.tf("house_upgrade", [n_cost]),
-			I18n.t("act_move_in"), UITheme.GOLD, GameState.gold < n_cost,
-			func(): _run_activity("home_upgrade")
-		)
-	else:
-		var mx: Label = Label.new()
-		mx.text = I18n.t("house_max")
-		mx.add_theme_color_override("font_color", UITheme.GOLD)
-		_tab_content.add_child(mx)
-
-func _build_guild_tab() -> void:
-	_add_header(I18n.tf("guild_party_title", [GameState.party.size()]), UITheme.CRIMSON)
-	var enter_btn: Button = Button.new()
-	enter_btn.text = I18n.tf("guild_enter_dungeon", [GameState.dungeon_floor])
-	enter_btn.custom_minimum_size = Vector2(0, 48)
-	enter_btn.add_theme_font_size_override("font_size", 17)
-	UITheme.style_button(enter_btn, UITheme.CRIMSON, true)
-	enter_btn.pressed.connect(func(): GameState.start_dungeon_expedition())
-	_tab_content.add_child(enter_btn)
-
-	for i in range(GameState.party.size()):
-		var m: Dictionary = GameState.party[i]
-		var pi: int = i
-		_add_action_card(
-			"[%s] %s  Lv.%d" % [str(m["rank"]), str(m.get(I18n.locale, m["en"])), int(m["level"])],
-			"HP:%d  ATK:%d" % [int(m["max_hp"]), int(m["atk"])],
-			I18n.t("guild_dismiss"), UITheme.WOOD_LIGHT, false,
-			func():
-				GameState.dismiss_party_member(pi); _full_rebuild("")
-		)
-
-	var ref_btn: Button = Button.new()
-	ref_btn.text = I18n.tf("guild_refresh", [25])
-	UITheme.style_button(ref_btn, UITheme.SAPPHIRE, false)
-	ref_btn.pressed.connect(func():
-		if GameState.refresh_guild_candidates(false): _full_rebuild("")
-	)
-	_tab_content.add_child(ref_btn)
-
-	for i in range(GameState.guild_candidates.size()):
-		var c: Dictionary = GameState.guild_candidates[i]
-		var ci: int = i
-		_add_action_card(
-			"[%s] %s  Lv.%d" % [str(c["rank"]), str(c.get(I18n.locale, c["en"])), int(c["level"])],
-			"HP:%d  ATK:%d  ·  %s" % [int(c["max_hp"]), int(c["atk"]), I18n.t("act_cost_slot")],
-			I18n.tf("guild_recruit", [int(c["cost"])]),
-			UITheme.GOLD, GameState.party.size() >= 3 or GameState.gold < int(c["cost"]),
-			func(): _run_activity("guild_recruit", ci)
-		)
-
-func _unhandled_input(event: InputEvent) -> void:
-	if _activity_busy:
-		return
-	if event is InputEventKey and event.pressed and not event.echo:
-		match event.keycode:
-			KEY_1: show_diary = false; active_tab = "street"; _full_rebuild("")
-			KEY_2: show_diary = false; active_tab = "shop"; _full_rebuild("")
-			KEY_3: show_diary = false; active_tab = "market"; _full_rebuild("")
-			KEY_4: show_diary = false; active_tab = "home"; _full_rebuild("")
-			KEY_5: show_diary = false; active_tab = "guild"; _full_rebuild("")
+func _build_street_panel(parent: VBoxContainer) -> void:
+	_add_card_row(parent, I18n.t("evt_lost_child"), I18n.t("act_cost_slot"), I18n.t("act_go"), UITheme.EMERALD, false, func(): _run_activity("evt_lost_child"))
+	_add_card_row(parent, I18n.t("evt_civic_aid"), I18n.t("act_cost_slot"), I18n.t("act_go"), UITheme.SAPPHIRE, false, func(): _run_activity("evt_civic_aid"))
+	_add_card_row(parent, I18n.t("evt_train"), I18n.t("act_cost_slot"), I18n.t("act_train"), UITheme.AMBER, false, func(): _run_activity("evt_train"))
+	_add_card_row(parent, I18n.t("evt_steal"), I18n.t("act_cost_slot"), I18n.t("act_sneak"), UITheme.CRIMSON, false, func(): _run_activity("evt_steal"))
+	_add_card_row(parent, I18n.t("evt_duel"), "", I18n.t("act_duel"), UITheme.CRIMSON, false, func(): GameState.start_rival_duel())
+	_add_card_row(parent, I18n.t("btn_story_event"), I18n.t("story_done") if GameState.story_chapter_done else I18n.t("act_cost_slot"), I18n.t("act_go"), UITheme.GOLD, GameState.story_chapter_done, func(): _run_activity("evt_story"))

@@ -3,32 +3,42 @@ extends Node
 signal state_changed()
 signal log_added(msg: String)
 signal battle_requested(mode: String, title: String)
+signal cg_unlocked(cg_id: String)
 
 const SAVE_PATH: String = "user://chronicle_save.json"
 
 var active_screen: String = "creation"
 var has_started: bool = false
+var location: String = "home" # "home" | "town"
 
 # Core Identity
+var player_name: String = "星旅人"
 var apostle_id: String = "gemini"
 var town_id: String = "elven"
-var job_id: String = "mage"
+var job_id: String = "" # "" = Novice until selected at Adventurer's Guild!
 
 # Princess Maker 4 Time Rhythm & Condition
 var day: int = 1
 var time_slot: int = 0 # 0 Morning | 1 Noon | 2 Dusk | 3 Night
-var mood: int = 78     # 0..100
-var fatigue: int = 12  # 0..100
+var mood: int = 82     # 0..100
+var fatigue: int = 8   # 0..100
 
 # Progression & Resources
 var level: int = 1
 var exp: int = 0
 var exp_next: int = 100
-var gold: int = 320
+var gold: int = 340
+var total_earned_gold: int = 0
 var fame: int = 20
+var charm: int = 18
 var town_prosperity: int = 35
 var dungeon_floor: int = 1
+var dungeon_f1_cleared: bool = false
 var story_chapter_done: bool = false
+
+# Quest & CG Progression
+var claimed_quests: Array[String] = []
+var unlocked_cgs: Array[String] = []
 
 # Combat Stats
 var base_hp: int = 120
@@ -61,6 +71,34 @@ var guild_candidates: Array = []
 var party: Array = []
 var recent_logs: Array[String] = []
 
+const RANDOM_NAMES: Dictionary = {
+	"zh-TW": ["星詠・艾莉", "微光・緹娜", "蒼風・賽琳", "蜜糖・諾艾", "琥珀・琉璃", "月眠・希雅", "青羽・菲娜", "霜糖・米露", "翠露・莉緹", "朝霧・蕾亞"],
+	"en": ["Lyra", "Seraphine", "Noelle", "Talia", "Aurelia", "Elowen", "Mirabel", "Celeste", "Sylvi", "Vesper"],
+	"ja": ["リラ", "セラフィナ", "ノエル", "ティナ", "セレーネ", "ルリ", "フィナ", "ミル", "リティ", "レア"]
+}
+
+const QUEST_DEFS: Array = [
+	{"id": "q1", "title_key": "quest_q1_title", "reward_key": "quest_q1_reward", "cg": "cg_02", "gold": 100, "fame": 10, "charm": 0},
+	{"id": "q2", "title_key": "quest_q2_title", "reward_key": "quest_q2_reward", "cg": "cg_01", "gold": 120, "fame": 0, "charm": 8},
+	{"id": "q3", "title_key": "quest_q3_title", "reward_key": "quest_q3_reward", "cg": "cg_03", "gold": 150, "fame": 15, "charm": 0},
+	{"id": "q4", "title_key": "quest_q4_title", "reward_key": "quest_q4_reward", "cg": "cg_04", "gold": 250, "fame": 25, "charm": 0}
+]
+
+const CG_IDS: Array[String] = ["cg_01", "cg_02", "cg_03", "cg_04"]
+
+static func resolve_cg_path(cid: String) -> String:
+	var candidates: Dictionary = {
+		"cg_01": ["res://assets/cg/cg_01_cafe_opening.webp", "res://assets/cg/cg_01.webp"],
+		"cg_02": ["res://assets/cg/cg_02_guild_oath.webp", "res://assets/cg/cg_02.webp"],
+		"cg_03": ["res://assets/cg/cg_03_festival_night.webp", "res://assets/cg/cg_03.webp"],
+		"cg_04": ["res://assets/cg/cg_04_dungeon_victory.webp", "res://assets/cg/cg_04.webp"]
+	}
+	var list: Array = candidates.get(cid, ["res://assets/cg/%s.webp" % cid])
+	for p in list:
+		if ResourceLoader.exists(str(p)):
+			return str(p)
+	return ""
+
 const WEAPONS: Array = [
 	{"zh-TW": "見習木杖／鐵劍", "en": "Novice Blade", "ja": "見習いの武具", "atk": 0, "mag": 0, "cost": 0},
 	{"zh-TW": "星紋精鋼武裝", "en": "Starsteel Armament", "ja": "星紋鋼の武具", "atk": 10, "mag": 10, "cost": 180},
@@ -76,10 +114,10 @@ const ARMORS: Array = [
 ]
 
 const HOUSES: Array = [
-	{"zh-TW": "城郊旅人帳篷", "en": "Outskirt Tent", "ja": "郊外の旅人テント", "bonus_hp": 0, "bonus_stat": 0, "cost": 0},
-	{"zh-TW": "溫馨原木小屋", "en": "Cozy Timber Cottage", "ja": "温もりの木造コテージ", "bonus_hp": 30, "bonus_stat": 4, "cost": 260},
-	{"zh-TW": "商街石造洋房", "en": "Guildstone Townhouse", "ja": "商店街の石造タウンハウス", "bonus_hp": 70, "bonus_stat": 10, "cost": 620},
-	{"zh-TW": "星界觀星豪宅", "en": "Astral Starlight Villa", "ja": "星界の観星邸宅", "bonus_hp": 140, "bonus_stat": 20, "cost": 1280}
+	{"zh-TW": "城郊旅人小屋", "en": "Outskirt Cottage", "ja": "郊外の旅人小屋", "bonus_hp": 0, "bonus_stat": 0, "cost": 0},
+	{"zh-TW": "溫馨原木洋房", "en": "Cozy Timber House", "ja": "温もりの木造邸", "bonus_hp": 30, "bonus_stat": 4, "cost": 260},
+	{"zh-TW": "商街石造豪宅", "en": "Guildstone Townhouse", "ja": "商店街の石造館", "bonus_hp": 70, "bonus_stat": 10, "cost": 620},
+	{"zh-TW": "星界觀星聖邸", "en": "Astral Starlight Villa", "ja": "星界の観星邸宅", "bonus_hp": 140, "bonus_stat": 20, "cost": 1280}
 ]
 
 const SHOP_RECIPES_MAP: Dictionary = {
@@ -134,11 +172,18 @@ func _process(delta: float) -> void:
 		emit_signal("state_changed")
 
 func _pick(zh: String, en: String, ja: String) -> String:
-	if I18n.locale == "en":
-		return en
-	if I18n.locale == "ja":
-		return ja
+	if I18n.locale == "en": return en
+	if I18n.locale == "ja": return ja
 	return zh
+
+func roll_random_name() -> String:
+	var arr: Array = RANDOM_NAMES.get(I18n.locale, RANDOM_NAMES["en"])
+	return str(arr[randi() % arr.size()])
+
+func get_job_display() -> String:
+	if job_id == "":
+		return I18n.t("job_novice")
+	return I18n.t("job_" + job_id)
 
 func get_time_slot_label(slot_idx: int = -1) -> String:
 	var idx: int = time_slot if slot_idx < 0 else clampi(slot_idx, 0, 3)
@@ -147,27 +192,26 @@ func get_time_slot_label(slot_idx: int = -1) -> String:
 func get_apostle_greeting() -> String:
 	if fatigue >= 75:
 		match apostle_id:
-			"gemini": return _pick("哈啊……本哈基米耳朵都要垂下來了喵，回自宅喝杯熱茶休息一下嘛～", "Whew... my ears are drooping. Let's rest at home!", "ふあぁ…お耳がぺたんこになっちゃうよ、お家で休もう？")
-			"claude": return _pick("稍微有些疲憊了呢，先回自宅好好調養精神再繼續工作吧。", "I'm a bit weary. A quiet rest at home will restore our poise.", "少し疲れが出ましたね。お家でゆっくり休みましょう。")
-			"chatgpt": return _pick("嘿呀～連龍翼都有點痠了呢，回自宅小睡片刻再出發囉～", "Even dragon wings need a nap! Shall we rest at home?", "ふぅ～翼も少し重いかも。お家でひと休みしましょうね。")
+			"gemini": return _pick("哈啊……本哈基米耳朵都要垂下來了喵，在自宅喝杯熱茶休息一下嘛～", "Whew... my ears are drooping. Let's rest at home!", "ふあぁ…お耳がぺたんこになっちゃうよ、お家で休もう？")
+			"claude": return _pick("稍微有些疲憊了呢，先好好調養精神再繼續安排吧。", "I'm a bit weary. A quiet rest at home will restore our poise.", "少し疲れが出ましたね。お家でゆっくり休みましょう。")
+			"chatgpt": return _pick("嘿呀～連龍翼都有點痠了呢，小睡片刻再出發囉～", "Even dragon wings need a nap! Shall we rest at home?", "ふぅ～翼も少し重いかも。お家でひと休みしましょうね。")
 			"deepseek": return _pick("效率指數下降 32%。建議立即執行自宅休養流程。", "Efficiency down 32%. Recommend immediate rest cycle.", "効率が低下しています。自宅での休養を推奨します。")
-			"grok": return _pick("哼，稍微累了點而已……不過回家補滿體力再宰怪確實更爽。", "Tch, a little tired... fine, let's recharge at home.", "ふっ、少し疲れただけ…でも回復してからの方が派手にやれるな。")
+			"grok": return _pick("哼，稍微累了點而已……不過補滿體力再宰怪確實更爽。", "Tch, a little tired... fine, let's recharge at home.", "ふっ、少し疲れただけ…でも回復してからの方が派手にやれるな。")
+	if location == "home":
+		match apostle_id:
+			"gemini": return _pick("%s～今天想在家接打工，還是上街逛公會與店鋪喵？" % player_name, "Hey %s! Shall we work a job or head into town?" % player_name, "%s、今日はバイトにする？それとも街へ出かける？" % player_name)
+			"claude": return _pick("窗邊的陽光真舒服呢，%s。出門前先確認今天的目標吧。" % player_name, "Warm sunlight by the window, %s. Let's check today's goals." % player_name, "窓辺の日差しが心地よいですね、%s。目標を確認しましょう。" % player_name)
+			"chatgpt": return _pick("嗯哼～自宅整理得好溫馨呀！隨時都可以出發上街囉～", "Our cozy room looks wonderful! Ready to stroll into town?", "素敵なお部屋になったね～いつでも街へ出かけられるよ！")
+			"deepseek": return _pick("目前體力與資金狀態良好，建議先赴公會登錄職業以解鎖成長獎勵。", "Status optimal. Visit the Guild first to register a class.", "体調と資金は良好。まずギルドで職業登録すると効率的です。")
+			"grok": return _pick("在家喝茶也不錯……但本小姐更想上街踢館或進地下城啊！", "Tea at home is fine, but dungeons call louder!", "お家のお茶も悪くないが…そろそろ街で暴れたいな！")
 	if mood >= 80:
 		match apostle_id:
-			"gemini": return _pick("喵嗚～今天星光超耀眼的！主人想先顧店還是出門逛街喵？", "Starlight feels lucky today! Shop shift or town adventure?", "星の光がきらきらだよ！お店番とお出かけ、どっちにする？")
-			"claude": return _pick("天氣真舒適呢～搭檔，我們來把今天的行程好好安排吧。", "What a lovely day! Shall we plan our schedule carefully?", "穏やかな良い日和ですね。今日の予定を丁寧に決めましょう。")
-			"chatgpt": return _pick("嗯哼～今天狀態滿點喔！不管開店還是冒險都交給姊姊吧～", "I'm feeling radiant today! Leave shops and quests to me!", "今日は絶好調だよ～お店も冒険も姉さんに任せてね！")
-			"deepseek": return _pick("各項指標處於最佳區間，今日很適合推進營業與投資。", "All metrics look optimal. Prime time for shop growth!", "全指標が最適です。今日は経営と成長の好機ですよ。")
-			"grok": return _pick("心情超棒！不管賺金幣還是踢館，今天都放馬過來吧！", "Feeling sharp today! Gold or duels—bring it all on!", "気分最高！金稼ぎでも決闘でも、全部かかってこい！")
-	match time_slot:
-		0:
-			return _pick("早安！今天的第一段行程要從哪裡開始呢？", "Good morning! Where shall we start today's schedule?", "おはよう！朝の予定はどこから始めようか？")
-		1:
-			return _pick("正午時分最熱鬧了，市集與店鋪都很適合營業喔。", "Midday buzz! Perfect for shop shifts or market errands.", "お昼どきは市場もお店も一番賑わう時間帯だよ。")
-		2:
-			return _pick("夕陽照在石板路上好漂亮呀，傍晚要再安排一項委託嗎？", "Golden dusk settles over town. Ready for one more errand?", "夕焼けが綺麗だね。夕方にもう一仕事こなしてみる？")
-		_:
-			return _pick("夜色深了呢，完成晚間行程或回自宅好好睡一覺吧。", "Night has fallen. Wrap up or rest peacefully at home.", "夜が更けてきたよ。そろそろ自宅でゆっくり休もうか。")
+			"gemini": return _pick("街上好熱鬧喵！先去冒險公會還是顧店賺金幣？", "Town is bustling! Guild visit or shop shift first?", "街が賑やかだね！ギルドとお店、どっちから行く？")
+			"claude": return _pick("街道的氣氛真棒呢，每一個選擇都會寫進我們的編年史喔。", "What a lively square! Every step enriches our chronicle.", "活気あふれる街ですね。一歩ずつ物語を刻みましょう。")
+			"chatgpt": return _pick("哈哈～今天人氣一定超旺！交給龍娘姊姊吧～", "We're going to shine bright today! Leave it to me!", "今日も絶好調だよ～街のみんなに会いに行こう！")
+			"deepseek": return _pick("中央市場行情浮動中，建議把握低價時機補貨。", "Market rates fluctuate—buy stock when prices dip.", "相場が変動しています。安値で仕入れましょう。")
+			"grok": return _pick("感覺可以大幹一場！去公會或地下城試試身手吧！", "Ready for action! Guild or Dungeon—your call!", "いい気分だ！ギルドか迷宮でひと暴れしようぜ！")
+	return _pick("今天也請多指教，%s！" % player_name, "Let's make today count, %s!" % player_name, "今日もよろしくね、%s！" % player_name)
 
 func get_apostle_intro_line(aid: String) -> String:
 	match aid:
@@ -178,23 +222,31 @@ func get_apostle_intro_line(aid: String) -> String:
 		"grok": return _pick("平靜生活不錯，但偶爾挑戰地下城和暗巷才夠刺激對吧？", "Cozy towns are nice, but dungeons make it really fun!", "穏やかな街も悪くないけど、迷宮と決闘こそ醍醐味だろ？")
 	return ""
 
-func start_new_game(p_apostle: String, p_town: String, p_job: String) -> void:
+func start_new_game(p_apostle: String, p_town: String, p_name: String = "") -> void:
 	apostle_id = p_apostle
 	town_id = p_town
-	job_id = p_job
+	job_id = "" # Unemployed Novice until picking a class at the Adventurer's Guild!
+	var trimmed: String = p_name.strip_edges()
+	player_name = trimmed if trimmed != "" else roll_random_name()
 	has_started = true
+	location = "home"
 	day = 1
 	time_slot = 0
-	mood = 82
-	fatigue = 8
+	mood = 84
+	fatigue = 6
 	level = 1
 	exp = 0
 	exp_next = 100
 	gold = 340
+	total_earned_gold = 0
 	fame = 20
+	charm = 18
 	town_prosperity = 35
 	dungeon_floor = 1
+	dungeon_f1_cleared = false
 	story_chapter_done = false
+	claimed_quests.clear()
+	unlocked_cgs.clear()
 	potions = 3
 	weapon_tier = 0
 	armor_tier = 0
@@ -211,23 +263,17 @@ func start_new_game(p_apostle: String, p_town: String, p_job: String) -> void:
 	party = []
 	recent_logs.clear()
 
-	match job_id:
-		"mage":
-			base_hp = 115; base_mp = 120; base_atk = 13; base_def = 7; base_mag = 24; base_spd = 215
-		"swordsman":
-			base_hp = 165; base_mp = 70; base_atk = 22; base_def = 14; base_mag = 10; base_spd = 205
-		"rogue":
-			base_hp = 130; base_mp = 85; base_atk = 20; base_def = 9; base_mag = 14; base_spd = 260
+	base_hp = 125; base_mp = 85; base_atk = 15; base_def = 9; base_mag = 16; base_spd = 210
 
 	match apostle_id:
-		"gemini": base_mag += 5; base_spd += 12; mood = 88
-		"claude": fame += 18; base_def += 4
-		"chatgpt": gold += 140; base_hp += 20
+		"gemini": base_mag += 5; base_spd += 12; charm += 8; mood = 90
+		"claude": fame += 18; base_def += 4; charm += 6
+		"chatgpt": gold += 140; base_hp += 20; charm += 10
 		"deepseek": market_ingredient_price = 8; base_mag += 4
-		"grok": base_atk += 6; potions += 2
+		"grok": base_atk += 6; potions += 2; charm += 4
 
 	match town_id:
-		"elven": base_mp += 20; ingredients += 4
+		"elven": base_mp += 20; ingredients += 4; charm += 4
 		"dwarven": base_def += 4; base_atk += 3
 		"beastkin": gold += 80; town_prosperity += 10
 
@@ -235,13 +281,95 @@ func start_new_game(p_apostle: String, p_town: String, p_job: String) -> void:
 	mp = get_max_mp()
 	refresh_guild_candidates(true)
 	add_log(_pick(
-		"第 1 天晨：%s 降臨「%s」，開啟養成與冒險編年史！" % [I18n.t("apostle_" + apostle_id), I18n.t("town_" + town_id)],
-		"Day 1 Morning: %s arrives at %s!" % [I18n.t("apostle_" + apostle_id), I18n.t("town_" + town_id)],
-		"1日目朝：%s が「%s」へ降臨し物語が開幕！" % [I18n.t("apostle_" + apostle_id), I18n.t("town_" + town_id)]
+		"第 1 天晨：%s 與 %s 抵達「%s」的新家！" % [player_name, I18n.t("apostle_" + apostle_id), I18n.t("town_" + town_id)],
+		"Day 1 Morning: %s and %s arrive at %s!" % [player_name, I18n.t("apostle_" + apostle_id), I18n.t("town_" + town_id)],
+		"1日目朝：%s と %s が「%s」へ到着！" % [player_name, I18n.t("apostle_" + apostle_id), I18n.t("town_" + town_id)]
 	))
 	save_game()
 	emit_signal("state_changed")
 	sync_web_debug()
+
+func reset_save_and_restart() -> void:
+	has_started = false
+	if FileAccess.file_exists(SAVE_PATH):
+		DirAccess.remove_absolute(SAVE_PATH)
+	emit_signal("state_changed")
+	sync_web_debug()
+
+func set_location(loc: String) -> void:
+	if loc != "home" and loc != "town":
+		return
+	location = loc
+	save_game()
+	emit_signal("state_changed")
+	sync_web_debug()
+
+func select_class(new_job: String) -> void:
+	if new_job != "mage" and new_job != "swordsman" and new_job != "rogue":
+		return
+	var first_pick: bool = (job_id == "")
+	job_id = new_job
+	if first_pick:
+		match new_job:
+			"mage":
+				base_mp += 35; base_mag += 10; base_spd += 8
+			"swordsman":
+				base_hp += 40; base_atk += 9; base_def += 6
+			"rogue":
+				base_hp += 15; base_atk += 7; base_spd += 45
+		hp = get_max_hp()
+		mp = get_max_mp()
+	AudioSynth.play("great")
+	add_log(I18n.tf("guild_class_switched", [I18n.t("job_" + new_job)]))
+	save_game()
+	emit_signal("state_changed")
+	sync_web_debug()
+
+# Quest Objective Log Helpers
+func is_quest_done(qid: String) -> bool:
+	match qid:
+		"q1": return job_id != ""
+		"q2": return total_earned_gold >= 300
+		"q3": return shop_type != "" or party.size() >= 1
+		"q4": return dungeon_f1_cleared
+	return false
+
+func get_quest_progress_text(qid: String) -> String:
+	match qid:
+		"q1": return "1 / 1" if job_id != "" else "0 / 1"
+		"q2": return "%d / 300 G" % mini(300, total_earned_gold)
+		"q3": return "1 / 1" if (shop_type != "" or party.size() >= 1) else "0 / 1"
+		"q4": return "1 / 1" if dungeon_f1_cleared else "0 / 1"
+	return "-"
+
+func get_claimable_quest_count() -> int:
+	var n: int = 0
+	for q in QUEST_DEFS:
+		var qid: String = str(q["id"])
+		if is_quest_done(qid) and not claimed_quests.has(qid):
+			n += 1
+	return n
+
+func claim_quest(qid: String) -> bool:
+	if claimed_quests.has(qid) or not is_quest_done(qid):
+		return false
+	for q in QUEST_DEFS:
+		if str(q["id"]) == qid:
+			claimed_quests.append(qid)
+			gold += int(q["gold"])
+			fame += int(q["fame"])
+			charm += int(q["charm"])
+			var cg_id: String = str(q["cg"])
+			AudioSynth.play("unlock")
+			add_log(I18n.t("quest_claimed") + ": " + I18n.t(str(q["title_key"])))
+			if not unlocked_cgs.has(cg_id):
+				unlocked_cgs.append(cg_id)
+				emit_signal("cg_unlocked", cg_id)
+			save_game()
+			emit_signal("state_changed")
+			sync_web_debug()
+			return true
+	return false
 
 func get_max_hp() -> int:
 	return base_hp + (level - 1) * 18 + int(ARMORS[armor_tier]["hp"]) + int(HOUSES[house_tier]["bonus_hp"])
@@ -279,11 +407,15 @@ func get_current_recipe_name() -> String:
 	return str(arr[clampi(shop_recipes - 1, 0, arr.size() - 1)])
 
 func _roll_outcome() -> String:
-	# High mood boosts Great Success; high fatigue introduces hiccups!
-	var great_chance: float = clampf(0.18 + float(mood - 50) * 0.006 - float(maxi(0, fatigue - 55)) * 0.005, 0.08, 0.55)
+	var great_chance: float = clampf(0.20 + float(mood - 50) * 0.006 - float(maxi(0, fatigue - 55)) * 0.005, 0.08, 0.56)
 	if randf() < great_chance:
 		return "great"
 	return "ok"
+
+func _record_gold_earned(amt: int) -> void:
+	if amt > 0:
+		gold += amt
+		total_earned_gold += amt
 
 func _advance_time_slot(slots: int = 1) -> String:
 	var prev_label: String = "D%d %s" % [day, get_time_slot_label(time_slot)]
@@ -315,9 +447,48 @@ func _grant_exp(amt: int) -> bool:
 		leveled = true
 	return leveled
 
-# Build a Princess Maker 4 staged schedule plan WITHOUT instantly mutating state!
 func plan_activity(kind: String, arg: Variant = null) -> Dictionary:
 	match kind:
+		"pt_cafe":
+			return {
+				"kind": kind, "arg": null, "duration": 2.3, "accent": UITheme.AMBER,
+				"title": I18n.t("pt_cafe"),
+				"phases": [
+					_pick("繫上米白圍裙，學習拉出可愛的星光奶泡～", "Tying on the apron and practicing latte art!", "エプロンを付けて星光ラテアートに挑戦！"),
+					_pick("微笑招呼來店的旅人與冒險者們！", "Greeting travelers with a warm, charming smile!", "旅人や冒険者さんを笑顔でおもてなし！"),
+					_pick("店長滿意地點點頭，還包了甜甜的小費呢！", "The manager smiles brightly and hands over bonus tips!", "店長さんも大満足！チップを弾んでくれました！")
+				]
+			}
+		"pt_library":
+			return {
+				"kind": kind, "arg": null, "duration": 2.2, "accent": UITheme.SAPPHIRE,
+				"title": I18n.t("pt_library"),
+				"phases": [
+					_pick("將泛黃的魔導典籍依照星象分類歸架……", "Sorting ancient arcane tomes by constellation...", "古い魔導書を星座順に丁寧に整理中……"),
+					_pick("順手翻閱了一頁有趣的魔法筆記，頓覺豁然開朗！", "Skimming an intriguing spell note sparks fresh insight!", "面白い魔法メモを見つけてひらめきが！"),
+					_pick("書櫃整潔如新，獲得館長的熱心讚賞與薪資！", "Spotless shelves earn praise and steady pay!", "本棚がぴかぴかに！館長さんから感謝とお給料！")
+				]
+			}
+		"pt_smith":
+			return {
+				"kind": kind, "arg": null, "duration": 2.4, "accent": UITheme.CRIMSON,
+				"title": I18n.t("pt_smith"),
+				"phases": [
+					_pick("戴上厚手套，幫忙搬運剛冷卻的礦石與炭袋……", "Hauling ore crates and charcoal sacks by the forge...", "厚手の手袋で鉱石や炭袋を力いっぱい運搬……"),
+					_pick("聽著叮叮噹噹的鍛鐵節奏，體魄也悄悄變結實了！", "Working beside the anvil builds grit and strength!", "鍛冶のリズムに合わせて体もぐっと引き締まった！"),
+					_pick("辛苦一天結束，結帳袋沉甸甸的好有成就感！", "Hard shift done—heavy coin pouch earned!", "一日の仕事完了！ずっしり重い報酬袋だ！")
+				]
+			}
+		"pt_harbor":
+			return {
+				"kind": kind, "arg": null, "duration": 2.3, "accent": UITheme.CYAN,
+				"title": I18n.t("pt_harbor"),
+				"phases": [
+					_pick("海風吹拂碼頭，拿著羽毛筆清點剛靠岸的貨箱……", "Counting crates under crisp sea breezes...", "潮風のもと、羽ペンで届いた木箱を数えます……"),
+					_pick("敏捷核對香料與布匹清單，零失誤通關！", "Checking spice & silk manifests with sharp speed!", "香料と反物の目録を素早く照合、ミスゼロ！"),
+					_pick("商隊船長哈哈大笑，大方付給我們豐厚報酬！", "The captain laughs warmly and pays generously!", "船長さんも上機嫌で弾んでくれました！")
+				]
+			}
 		"shop_open":
 			var s_type: String = str(arg)
 			if gold < 120:
@@ -337,7 +508,7 @@ func plan_activity(kind: String, arg: Variant = null) -> Dictionary:
 			if ingredients < 2:
 				return {"error": I18n.t("msg_no_stock")}
 			return {
-				"kind": kind, "arg": shop_type, "duration": 2.6, "accent": UITheme.GOLD,
+				"kind": kind, "arg": shop_type, "duration": 2.5, "accent": UITheme.GOLD,
 				"title": I18n.t("shop_" + shop_type) + " · " + _pick("顧店營業輪班", "Shop Shift", "お店番シフト"),
 				"phases": [
 					_pick("掛上營業牌子，熱情迎接街角早到的熟客～", "Hanging the open sign and greeting regulars!", "営業札をかけて常連さんをお出迎え！"),
@@ -350,7 +521,7 @@ func plan_activity(kind: String, arg: Variant = null) -> Dictionary:
 			if shop_recipes >= 5 or gold < cost_d:
 				return {"error": I18n.t("msg_no_gold")}
 			return {
-				"kind": kind, "arg": cost_d, "duration": 2.3, "accent": UITheme.EMERALD,
+				"kind": kind, "arg": cost_d, "duration": 2.2, "accent": UITheme.EMERALD,
 				"title": _pick("研發新食譜", "Recipe Research", "新レシピ研究"),
 				"phases": [
 					_pick("翻閱筆記與精選當地新鮮香草……", "Studying notes & selecting fresh local herbs...", "ノートを開いて新鮮な香草を選んでいます……"),
@@ -363,7 +534,7 @@ func plan_activity(kind: String, arg: Variant = null) -> Dictionary:
 			if gold < cost_r:
 				return {"error": I18n.t("msg_no_gold")}
 			return {
-				"kind": kind, "arg": cost_r, "duration": 2.2, "accent": UITheme.CYAN,
+				"kind": kind, "arg": cost_r, "duration": 2.1, "accent": UITheme.CYAN,
 				"title": _pick("中央市場進貨採購", "Market Restock Run", "中央市場の仕入れ"),
 				"phases": [
 					_pick("拿著採購清單走進熱鬧喧騰的中央市場！", "Heading into the bustling Central Market!", "買い物リストを片手に中央市場へ！"),
@@ -376,7 +547,7 @@ func plan_activity(kind: String, arg: Variant = null) -> Dictionary:
 			if shop_staff >= 4 or gold < cost_h:
 				return {"error": I18n.t("msg_no_gold")}
 			return {
-				"kind": kind, "arg": cost_h, "duration": 2.2, "accent": UITheme.SAPPHIRE,
+				"kind": kind, "arg": cost_h, "duration": 2.1, "accent": UITheme.SAPPHIRE,
 				"title": _pick("面試招募店員", "Staff Interview", "スタッフ面接"),
 				"phases": [
 					_pick("閱讀來自城鎮各地的應徵信件……", "Reviewing applications from across town...", "街中から届いた応募書に目を通しています……"),
@@ -386,7 +557,7 @@ func plan_activity(kind: String, arg: Variant = null) -> Dictionary:
 			}
 		"evt_lost_child":
 			return {
-				"kind": kind, "arg": null, "duration": 2.5, "accent": UITheme.EMERALD,
+				"kind": kind, "arg": null, "duration": 2.3, "accent": UITheme.EMERALD,
 				"title": _pick("幫忙尋找走失的孩子", "Find a Lost Child", "迷子探し"),
 				"phases": [
 					_pick("先安慰焦急的母親，記下孩子的衣著特徵……", "Comforting the worried mother and noting clues...", "心配そうなお母さんから特徴を聞き取り中……"),
@@ -396,7 +567,7 @@ func plan_activity(kind: String, arg: Variant = null) -> Dictionary:
 			}
 		"evt_civic_aid":
 			return {
-				"kind": kind, "arg": null, "duration": 2.4, "accent": UITheme.SAPPHIRE,
+				"kind": kind, "arg": null, "duration": 2.3, "accent": UITheme.SAPPHIRE,
 				"title": _pick("協助城鎮巡守與修繕", "Town Watch Patrol", "街の見回り協力"),
 				"phases": [
 					_pick("與守衛隊會合，領取燈籠與結界符紙……", "Meeting the Watch with lanterns and ward charms...", "見回り隊と合流し、結界札を受け取ります……"),
@@ -406,17 +577,17 @@ func plan_activity(kind: String, arg: Variant = null) -> Dictionary:
 			}
 		"evt_train":
 			return {
-				"kind": kind, "arg": null, "duration": 2.5, "accent": UITheme.AMBER,
+				"kind": kind, "arg": null, "duration": 2.3, "accent": UITheme.AMBER,
 				"title": _pick("廣場自主修練", "Plaza Training", "広場で自主鍛錬"),
 				"phases": [
 					_pick("換上輕便練習服，在陽光廣場暖身拉筋！", "Warming up in the sunlit square!", "動きやすい装いで広場にて準備運動！"),
-					_pick("專注磨練「%s」的招牌技巧與節奏！" % I18n.t("job_" + job_id), "Drilling signature %s techniques!" % I18n.t("job_" + job_id), "「%s」の技と間合いを集中特訓中！" % I18n.t("job_" + job_id)),
+					_pick("專注磨練「%s」的招牌技巧與節奏！" % get_job_display(), "Drilling signature %s techniques!" % get_job_display(), "「%s」の技と間合いを集中特訓中！" % get_job_display()),
 					_pick("呼——收勢吐氣，感覺身體變得更加輕盈強大了！", "Steadying breath—stronger and sharper than before!", "ふぅ……動きがキレてきた実感があるよ！")
 				]
 			}
 		"evt_steal":
 			return {
-				"kind": kind, "arg": null, "duration": 2.3, "accent": UITheme.CRIMSON,
+				"kind": kind, "arg": null, "duration": 2.2, "accent": UITheme.CRIMSON,
 				"title": _pick("暗巷潛行試探", "Dark Alley Heist", "裏路地のスリ"),
 				"phases": [
 					_pick("壓低帽沿，悄悄貼著石牆潛入昏暗後巷……", "Slipping quietly into the shadowed alley...", "影に紛れて裏路地へそっと忍び込みます……"),
@@ -428,7 +599,7 @@ func plan_activity(kind: String, arg: Variant = null) -> Dictionary:
 			if story_chapter_done:
 				return {"error": I18n.t("story_done")}
 			return {
-				"kind": kind, "arg": null, "duration": 2.8, "accent": UITheme.GOLD,
+				"kind": kind, "arg": null, "duration": 2.6, "accent": UITheme.GOLD,
 				"title": _pick("使徒專屬奇幻章節", "Apostle Story Chapter", "使徒専用ストーリー"),
 				"phases": [
 					_pick("城鎮長老遞來一封封印著星紋火漆的委託信……", "An elder presents a star-sealed letter of plea...", "長老から星紋の封蝋がついた依頼状が届いた……"),
@@ -438,7 +609,7 @@ func plan_activity(kind: String, arg: Variant = null) -> Dictionary:
 			}
 		"home_rest":
 			return {
-				"kind": kind, "arg": null, "duration": 2.1, "accent": UITheme.EMERALD,
+				"kind": kind, "arg": null, "duration": 2.0, "accent": UITheme.EMERALD,
 				"title": _pick("自宅花茶休養", "Peaceful Rest at Home", "自宅での休息"),
 				"phases": [
 					_pick("點起暖橘壁燈，泡上一壺散發清香的草本花茶……", "Steeping warm herbal tea by amber lantern light...", "温かいランプのもとでハーブティーを淹れます……"),
@@ -454,7 +625,7 @@ func plan_activity(kind: String, arg: Variant = null) -> Dictionary:
 			if gold < cost_u:
 				return {"error": I18n.t("msg_no_gold")}
 			return {
-				"kind": kind, "arg": nxt_t, "duration": 2.4, "accent": UITheme.GOLD,
+				"kind": kind, "arg": nxt_t, "duration": 2.3, "accent": UITheme.GOLD,
 				"title": _pick("購置升級新家", "Residence Upgrade", "新居へのお引越し"),
 				"phases": [
 					_pick("與仲介一起確認地契並簽下金色羽筆契約……", "Signing the deed with a golden quill...", "羽ペンで新居の契約書にサイン中……"),
@@ -470,7 +641,7 @@ func plan_activity(kind: String, arg: Variant = null) -> Dictionary:
 			if gold < int(c["cost"]):
 				return {"error": I18n.t("msg_no_gold")}
 			return {
-				"kind": kind, "arg": idx, "duration": 2.1, "accent": UITheme.SAPPHIRE,
+				"kind": kind, "arg": idx, "duration": 2.0, "accent": UITheme.SAPPHIRE,
 				"title": _pick("公會招募面試", "Guild Recruitment", "ギルド勧誘面接"),
 				"phases": [
 					_pick("邀請「%s」到木桌前聊聊冒險經歷……" % str(c.get(I18n.locale, c["en"])), "Chatting over tavern tea with %s..." % str(c.get(I18n.locale, c["en"])), "「%s」と冒険の話を交わしています……" % str(c.get(I18n.locale, c["en"]))),
@@ -489,6 +660,42 @@ func commit_activity(plan: Dictionary) -> Dictionary:
 	var time_note: String = ""
 
 	match kind:
+		"pt_cafe":
+			var g1: int = int(randi_range(62, 85) * (1.35 if outcome == "great" else 1.0))
+			_record_gold_earned(g1)
+			charm += 5 if outcome == "great" else 3
+			mood = clampi(mood + 4, 0, 100)
+			fatigue = clampi(fatigue + 14, 0, 100)
+			time_note = _advance_time_slot(1)
+			lines.append("+%d G   |   +%d %s" % [g1, 5 if outcome == "great" else 3, I18n.t("lbl_charm")])
+			lines.append("%s +14   |   %s +4" % [I18n.t("lbl_fatigue"), I18n.t("lbl_mood")])
+		"pt_library":
+			var g2: int = int(randi_range(44, 64) * (1.35 if outcome == "great" else 1.0))
+			_record_gold_earned(g2)
+			base_mag += 3 if outcome == "great" else 2
+			charm += 2
+			fatigue = clampi(fatigue + 10, 0, 100)
+			time_note = _advance_time_slot(1)
+			lines.append("+%d G   |   +%d %s   |   +2 %s" % [g2, 3 if outcome == "great" else 2, I18n.t("lbl_mag"), I18n.t("lbl_charm")])
+			lines.append("%s +10" % I18n.t("lbl_fatigue"))
+		"pt_smith":
+			var g3: int = int(randi_range(68, 98) * (1.35 if outcome == "great" else 1.0))
+			_record_gold_earned(g3)
+			base_atk += 3 if outcome == "great" else 2
+			base_def += 1
+			fatigue = clampi(fatigue + 20, 0, 100)
+			time_note = _advance_time_slot(1)
+			lines.append("+%d G   |   +%d %s   |   +1 %s" % [g3, 3 if outcome == "great" else 2, I18n.t("lbl_atk"), I18n.t("lbl_def")])
+			lines.append("%s +20" % I18n.t("lbl_fatigue"))
+		"pt_harbor":
+			var g4: int = int(randi_range(60, 86) * (1.35 if outcome == "great" else 1.0))
+			_record_gold_earned(g4)
+			base_spd += 7 if outcome == "great" else 5
+			town_prosperity += 3
+			fatigue = clampi(fatigue + 15, 0, 100)
+			time_note = _advance_time_slot(1)
+			lines.append("+%d G   |   +%d %s   |   +3 %s" % [g4, 7 if outcome == "great" else 5, I18n.t("lbl_spd"), I18n.t("lbl_prosperity")])
+			lines.append("%s +15" % I18n.t("lbl_fatigue"))
 		"shop_open":
 			var s_type: String = str(arg)
 			gold -= 120
@@ -500,14 +707,14 @@ func commit_activity(plan: Dictionary) -> Dictionary:
 			mood = clampi(mood + 10, 0, 100)
 			fatigue = clampi(fatigue + 12, 0, 100)
 			time_note = _advance_time_slot(1)
-			lines.append("-120 G   |   " + I18n.t("shop_" + s_type) + " OPEN!")
+			lines.append("-120 G   |   " + I18n.t("shop_" + s_type))
 			lines.append("+8 %s   |   +6 %s   |   %s +10" % [I18n.t("lbl_prosperity"), I18n.t("lbl_fame"), I18n.t("lbl_mood")])
 		"shop_shift":
 			var mult: float = 1.45 if outcome == "great" else 1.0
 			var used: int = mini(ingredients, 2 + shop_staff)
 			ingredients = maxi(0, ingredients - used)
 			var earn: int = int(get_sale_price() * maxi(2, used) * mult) + (20 if outcome == "great" else 0)
-			gold += earn
+			_record_gold_earned(earn)
 			var f_gain: int = 8 if outcome == "great" else 4
 			fame += f_gain
 			town_prosperity += 4 if outcome == "great" else 2
@@ -517,7 +724,7 @@ func commit_activity(plan: Dictionary) -> Dictionary:
 			fatigue = clampi(fatigue + 16, 0, 100)
 			time_note = _advance_time_slot(1)
 			lines.append("+%d G   |   -%d %s" % [earn, used, I18n.t("lbl_ingredients")])
-			lines.append("+%d %s   |   +%d EXP%s" % [f_gain, I18n.t("lbl_fame"), xp_gain, "  [LEVEL UP!]" if lv_up else ""])
+			lines.append("+%d %s   |   +%d EXP%s" % [f_gain, I18n.t("lbl_fame"), xp_gain, "  [LV UP!]" if lv_up else ""])
 			lines.append("%s +16" % I18n.t("lbl_fatigue"))
 		"shop_develop":
 			var cost_d: int = int(arg)
@@ -525,12 +732,13 @@ func commit_activity(plan: Dictionary) -> Dictionary:
 			shop_recipes = mini(5, shop_recipes + 1)
 			var f_gain2: int = 12 if outcome == "great" else 7
 			fame += f_gain2
+			charm += 2
 			town_prosperity += 5
 			mood = clampi(mood + 8, 0, 100)
 			fatigue = clampi(fatigue + 12, 0, 100)
 			time_note = _advance_time_slot(1)
 			lines.append("-%d G   |   %s Lv.%d/5" % [cost_d, get_current_recipe_name(), shop_recipes])
-			lines.append("+%d %s   |   +5 %s   |   %s +8" % [f_gain2, I18n.t("lbl_fame"), I18n.t("lbl_prosperity"), I18n.t("lbl_mood")])
+			lines.append("+%d %s   |   +5 %s   |   +2 %s" % [f_gain2, I18n.t("lbl_fame"), I18n.t("lbl_prosperity"), I18n.t("lbl_charm")])
 		"shop_restock":
 			var cost_r: int = int(arg)
 			gold -= cost_r
@@ -539,8 +747,6 @@ func commit_activity(plan: Dictionary) -> Dictionary:
 			fatigue = clampi(fatigue + 10, 0, 100)
 			time_note = _advance_time_slot(1)
 			lines.append("-%d G   |   +%d %s" % [cost_r, qty, I18n.t("lbl_ingredients")])
-			if outcome == "great":
-				lines.append(_pick("攤商老闆多送了 4 份新鮮贈品！", "Bonus +4 fresh ingredients from vendor!", "おまけで新鮮食材を+4個もらえた！"))
 		"shop_hire":
 			var cost_h: int = int(arg)
 			gold -= cost_h
@@ -549,13 +755,14 @@ func commit_activity(plan: Dictionary) -> Dictionary:
 			mood = clampi(mood + 6, 0, 100)
 			fatigue = clampi(fatigue + 10, 0, 100)
 			time_note = _advance_time_slot(1)
-			lines.append("-%d G   |   Staff %d / 4" % [cost_h, shop_staff])
+			lines.append("-%d G   |   %d / 4" % [cost_h, shop_staff])
 			lines.append("+6 %s   |   %s +6" % [I18n.t("lbl_prosperity"), I18n.t("lbl_mood")])
 		"evt_lost_child":
 			var reward_g: int = 75 if outcome == "great" else 48
 			var reward_f: int = 18 if outcome == "great" else 12
-			gold += reward_g
+			_record_gold_earned(reward_g)
 			fame += reward_f
+			charm += 2
 			town_prosperity += 5
 			mood = clampi(mood + 10, 0, 100)
 			fatigue = clampi(fatigue + 12, 0, 100)
@@ -565,7 +772,7 @@ func commit_activity(plan: Dictionary) -> Dictionary:
 		"evt_civic_aid":
 			var g_c: int = 45 if outcome == "great" else 30
 			var p_c: int = 12 if outcome == "great" else 8
-			gold += g_c
+			_record_gold_earned(g_c)
 			fame += 12 if outcome == "great" else 9
 			town_prosperity += p_c
 			mood = clampi(mood + 4, 0, 100)
@@ -582,11 +789,11 @@ func commit_activity(plan: Dictionary) -> Dictionary:
 			mood = clampi(mood + 5, 0, 100)
 			fatigue = clampi(fatigue + 20, 0, 100)
 			time_note = _advance_time_slot(1)
-			lines.append("+%d Core Stat   |   +%d EXP%s" % [gain, xp_t, "  [LEVEL UP!]" if lv_t else ""])
+			lines.append("+%d   |   +%d EXP%s" % [gain, xp_t, "  [LV UP!]" if lv_t else ""])
 			lines.append("%s +20   |   %s +5" % [I18n.t("lbl_fatigue"), I18n.t("lbl_mood")])
 		"evt_steal":
 			var loot: int = randi_range(105, 160)
-			gold += loot
+			_record_gold_earned(loot)
 			fame = maxi(-100, fame - 18)
 			fatigue = clampi(fatigue + 14, 0, 100)
 			mood = clampi(mood - 8, 0, 100)
@@ -596,22 +803,22 @@ func commit_activity(plan: Dictionary) -> Dictionary:
 				outcome = "trouble"
 				trigger_duel = true
 				lines.append("+%d G   |   -18 %s" % [loot, I18n.t("lbl_fame")])
-				lines.append(_pick("糟了，被城鎮守衛隊長逮個正著！準備迎戰！", "Caught by the Guard Captain! Duel starts!", "衛兵隊長に見つかった！決闘に突入します！"))
+				lines.append(_pick("糟了，被守衛隊長逮個正著！準備迎戰！", "Caught by the Guard Captain! Duel starts!", "衛兵隊長に見つかった！決闘に突入します！"))
 			else:
 				lines.append("+%d G   |   -18 %s" % [loot, I18n.t("lbl_fame")])
-				lines.append(_pick("悄無聲息全身而退……但良心有點不安呢。", "Slipped away unseen... reputation took a hit.", "何とか逃げ切れたけれど、評判が落ちてしまった。"))
+				lines.append(_pick("悄無聲息全身而退……但名聲下降了。", "Slipped away unseen... fame dropped.", "逃げ切れたが、名声が下がってしまった。"))
 		"evt_story":
 			outcome = "great"
 			story_chapter_done = true
-			gold += 140
+			_record_gold_earned(140)
 			fame += 24
+			charm += 6
 			town_prosperity += 12
 			mood = clampi(mood + 18, 0, 100)
 			time_note = _advance_time_slot(1)
 			lines.append("+140 G   |   +24 %s   |   +12 %s" % [I18n.t("lbl_fame"), I18n.t("lbl_prosperity")])
-			lines.append(_pick("完成「%s」使徒專屬奇幻章節！" % I18n.t("town_" + town_id), "Completed %s Apostle Chapter!" % I18n.t("town_" + town_id), "「%s」の使徒専用ストーリーを達成！" % I18n.t("town_" + town_id)))
 		"home_rest":
-			outcome = "great" if fatigue >= 40 else "ok"
+			outcome = "great" if fatigue >= 35 else "ok"
 			day += 1
 			time_slot = 0
 			hp = get_max_hp()
@@ -622,7 +829,6 @@ func commit_activity(plan: Dictionary) -> Dictionary:
 			refresh_guild_candidates(true)
 			time_note = _pick("迎來第 %d 天 晨" % day, "Welcome to Day %d Morning" % day, "%d日目 朝へ" % day)
 			lines.append("HP / MP 100%   |   %s -> 0   |   %s +22" % [I18n.t("lbl_fatigue"), I18n.t("lbl_mood")])
-			lines.append(_pick("中央市場行情更新：%d G / 份" % market_ingredient_price, "Market rate refreshed: %d G" % market_ingredient_price, "中央市場の相場更新：%d G" % market_ingredient_price))
 		"home_upgrade":
 			outcome = "great"
 			var nxt_t: int = int(arg)
@@ -630,6 +836,7 @@ func commit_activity(plan: Dictionary) -> Dictionary:
 			gold -= cost_u
 			house_tier = nxt_t
 			fame += 18
+			charm += 6
 			town_prosperity += 10
 			mood = 100
 			fatigue = 0
@@ -637,7 +844,7 @@ func commit_activity(plan: Dictionary) -> Dictionary:
 			mp = get_max_mp()
 			time_note = _advance_time_slot(1)
 			lines.append("-%d G   |   %s" % [cost_u, str(HOUSES[house_tier].get(I18n.locale, HOUSES[house_tier]["en"]))])
-			lines.append("+18 %s   |   HP/MP FULL   |   %s MAX" % [I18n.t("lbl_fame"), I18n.t("lbl_mood")])
+			lines.append("+18 %s   |   +6 %s" % [I18n.t("lbl_fame"), I18n.t("lbl_charm")])
 		"guild_recruit":
 			var idx: int = int(arg)
 			var c: Dictionary = guild_candidates[idx]
@@ -651,31 +858,23 @@ func commit_activity(plan: Dictionary) -> Dictionary:
 
 	var res_log: String = "[D%d %s] %s (%s)" % [day, get_time_slot_label(), str(plan["title"]), I18n.t("res_" + outcome)]
 	add_log(res_log)
-	if outcome == "great":
-		AudioSynth.play("great")
-	elif outcome == "trouble":
-		AudioSynth.play("hit")
-	else:
-		AudioSynth.play("coin")
+	if outcome == "great": AudioSynth.play("great")
+	elif outcome == "trouble": AudioSynth.play("hit")
+	else: AudioSynth.play("coin")
 
 	save_game()
 	emit_signal("state_changed")
 	sync_web_debug()
-	return {
-		"outcome": outcome,
-		"lines": lines,
-		"timeNote": time_note,
-		"triggerDuel": trigger_duel
-	}
+	return {"outcome": outcome, "lines": lines, "timeNote": time_note, "triggerDuel": trigger_duel}
 
 func collect_revenue() -> int:
 	if pending_revenue <= 0:
 		return 0
 	var amt: int = pending_revenue
-	gold += amt
+	_record_gold_earned(amt)
 	pending_revenue = 0
 	AudioSynth.play("coin")
-	add_log(_pick("領取了店鋪累積收益 +%d G。" % amt, "Collected +%d G idle revenue." % amt, "店舗の放置売上 +%d G を回収。" % amt))
+	add_log(_pick("領取店鋪放置收益 +%d G。" % amt, "Collected +%d G idle revenue." % amt, "放置売上 +%d G を回収。" % amt))
 	save_game()
 	emit_signal("state_changed")
 	sync_web_debug()
@@ -685,44 +884,36 @@ func buy_weapon(tier: int) -> bool:
 	if tier <= weapon_tier or tier >= WEAPONS.size(): return false
 	var cost: int = int(WEAPONS[tier]["cost"])
 	if gold < cost:
-		add_log(I18n.t("msg_no_gold"))
-		return false
+		add_log(I18n.t("msg_no_gold")); return false
 	gold -= cost; weapon_tier = tier; AudioSynth.play("coin")
 	add_log(_pick("裝備了「%s」！" % str(WEAPONS[tier]["zh-TW"]), "Equipped %s!" % str(WEAPONS[tier]["en"]), "「%s」を装備！" % str(WEAPONS[tier]["ja"])))
-	save_game(); emit_signal("state_changed")
-	return true
+	save_game(); emit_signal("state_changed"); return true
 
 func buy_armor(tier: int) -> bool:
 	if tier <= armor_tier or tier >= ARMORS.size(): return false
 	var cost: int = int(ARMORS[tier]["cost"])
 	if gold < cost:
-		add_log(I18n.t("msg_no_gold"))
-		return false
+		add_log(I18n.t("msg_no_gold")); return false
 	gold -= cost; armor_tier = tier; hp = mini(get_max_hp(), hp + int(ARMORS[tier]["hp"])); AudioSynth.play("coin")
 	add_log(_pick("穿上了「%s」！" % str(ARMORS[tier]["zh-TW"]), "Equipped %s!" % str(ARMORS[tier]["en"]), "「%s」を装備！" % str(ARMORS[tier]["ja"])))
-	save_game(); emit_signal("state_changed")
-	return true
+	save_game(); emit_signal("state_changed"); return true
 
 func buy_potion(qty: int = 1) -> bool:
 	var cost: int = 35 * qty
 	if gold < cost:
-		add_log(I18n.t("msg_no_gold"))
-		return false
+		add_log(I18n.t("msg_no_gold")); return false
 	gold -= cost; potions += qty; AudioSynth.play("heal")
 	add_log(_pick("購買了 %d 瓶治療藥水。" % qty, "Bought %d potion(s)." % qty, "回復薬を %d 個購入。" % qty))
-	save_game(); emit_signal("state_changed")
-	return true
+	save_game(); emit_signal("state_changed"); return true
 
 func buy_direct_ingredients(qty: int = 5) -> bool:
 	var unit: int = maxi(5, market_ingredient_price - (2 if apostle_id == "deepseek" else 0))
 	var cost: int = unit * qty
 	if gold < cost:
-		add_log(I18n.t("msg_no_gold"))
-		return false
+		add_log(I18n.t("msg_no_gold")); return false
 	gold -= cost; ingredients += qty; AudioSynth.play("coin")
 	add_log(_pick("現購 %d 份食材（-%d G）。" % [qty, cost], "Bought %d stock (-%d G)." % [qty, cost], "食材 %d 個を購入（-%d G）。" % [qty, cost]))
-	save_game(); emit_signal("state_changed")
-	return true
+	save_game(); emit_signal("state_changed"); return true
 
 func start_rival_duel() -> void:
 	AudioSynth.play("slash")
@@ -736,8 +927,7 @@ func refresh_guild_candidates(free_refresh: bool = false) -> bool:
 	var cost: int = 0 if free_refresh else 25
 	if not free_refresh:
 		if gold < cost:
-			add_log(I18n.t("msg_no_gold"))
-			return false
+			add_log(I18n.t("msg_no_gold")); return false
 		gold -= cost
 		AudioSynth.play("click")
 	guild_candidates.clear()
@@ -777,8 +967,12 @@ func apply_battle_result(won: bool, mode: String, loot_gold: int, gain_exp: int,
 	fatigue = clampi(fatigue + 22, 0, 100)
 	_advance_time_slot(1)
 	if won:
-		gold += loot_gold; fame += gain_fame; town_prosperity += 5; mood = clampi(mood + 10, 0, 100)
-		if mode == "dungeon": dungeon_floor += 1
+		_record_gold_earned(loot_gold)
+		fame += gain_fame; town_prosperity += 5; mood = clampi(mood + 10, 0, 100)
+		if mode == "dungeon":
+			if dungeon_floor == 1:
+				dungeon_f1_cleared = true
+			dungeon_floor += 1
 		_grant_exp(gain_exp)
 		add_log(I18n.tf("battle_victory", [loot_gold, gain_exp, gain_fame]))
 	else:
@@ -797,12 +991,15 @@ func has_save_file() -> bool:
 
 func save_game() -> void:
 	var data: Dictionary = {
-		"locale": I18n.locale, "has_started": has_started,
-		"apostle_id": apostle_id, "town_id": town_id, "job_id": job_id,
+		"locale": I18n.locale, "has_started": has_started, "location": location,
+		"player_name": player_name, "apostle_id": apostle_id, "town_id": town_id, "job_id": job_id,
 		"day": day, "time_slot": time_slot, "mood": mood, "fatigue": fatigue,
 		"level": level, "exp": exp, "exp_next": exp_next,
-		"gold": gold, "fame": fame, "town_prosperity": town_prosperity,
-		"dungeon_floor": dungeon_floor, "story_chapter_done": story_chapter_done,
+		"gold": gold, "total_earned_gold": total_earned_gold,
+		"fame": fame, "charm": charm, "town_prosperity": town_prosperity,
+		"dungeon_floor": dungeon_floor, "dungeon_f1_cleared": dungeon_f1_cleared,
+		"story_chapter_done": story_chapter_done,
+		"claimed_quests": claimed_quests, "unlocked_cgs": unlocked_cgs,
 		"base_hp": base_hp, "base_mp": base_mp, "hp": hp, "mp": mp,
 		"base_atk": base_atk, "base_def": base_def, "base_mag": base_mag, "base_spd": base_spd,
 		"potions": potions, "weapon_tier": weapon_tier, "armor_tier": armor_tier, "house_tier": house_tier,
@@ -827,21 +1024,33 @@ func load_game() -> bool:
 	var d: Dictionary = parsed
 	I18n.set_locale(str(d.get("locale", "zh-TW")))
 	has_started = bool(d.get("has_started", false))
+	location = str(d.get("location", "home"))
+	player_name = str(d.get("player_name", "星旅人"))
 	apostle_id = str(d.get("apostle_id", "gemini"))
 	town_id = str(d.get("town_id", "elven"))
-	job_id = str(d.get("job_id", "mage"))
+	job_id = str(d.get("job_id", ""))
 	day = int(d.get("day", 1)); time_slot = int(d.get("time_slot", 0))
-	mood = int(d.get("mood", 78)); fatigue = int(d.get("fatigue", 10))
+	mood = int(d.get("mood", 80)); fatigue = int(d.get("fatigue", 8))
 	level = int(d.get("level", 1)); exp = int(d.get("exp", 0)); exp_next = int(d.get("exp_next", 100))
-	gold = int(d.get("gold", 300)); fame = int(d.get("fame", 20)); town_prosperity = int(d.get("town_prosperity", 30))
-	dungeon_floor = int(d.get("dungeon_floor", 1)); story_chapter_done = bool(d.get("story_chapter_done", false))
-	base_hp = int(d.get("base_hp", 120)); base_mp = int(d.get("base_mp", 80))
+	gold = int(d.get("gold", 300)); total_earned_gold = int(d.get("total_earned_gold", 0))
+	fame = int(d.get("fame", 20)); charm = int(d.get("charm", 18))
+	town_prosperity = int(d.get("town_prosperity", 35))
+	dungeon_floor = int(d.get("dungeon_floor", 1))
+	dungeon_f1_cleared = bool(d.get("dungeon_f1_cleared", false))
+	story_chapter_done = bool(d.get("story_chapter_done", false))
+	claimed_quests.clear()
+	for qid in (d.get("claimed_quests", []) as Array):
+		claimed_quests.append(str(qid))
+	unlocked_cgs.clear()
+	for cid in (d.get("unlocked_cgs", []) as Array):
+		unlocked_cgs.append(str(cid))
+	base_hp = int(d.get("base_hp", 125)); base_mp = int(d.get("base_mp", 85))
 	hp = int(d.get("hp", base_hp)); mp = int(d.get("mp", base_mp))
-	base_atk = int(d.get("base_atk", 16)); base_def = int(d.get("base_def", 8))
-	base_mag = int(d.get("base_mag", 18)); base_spd = int(d.get("base_spd", 210))
+	base_atk = int(d.get("base_atk", 15)); base_def = int(d.get("base_def", 9))
+	base_mag = int(d.get("base_mag", 16)); base_spd = int(d.get("base_spd", 210))
 	potions = int(d.get("potions", 3)); weapon_tier = int(d.get("weapon_tier", 0))
 	armor_tier = int(d.get("armor_tier", 0)); house_tier = int(d.get("house_tier", 0))
-	ingredients = int(d.get("ingredients", 12)); market_ingredient_price = int(d.get("market_ingredient_price", 12))
+	ingredients = int(d.get("ingredients", 12)); market_ingredient_price = int(d.get("market_ingredient_price", 10))
 	shop_type = str(d.get("shop_type", "")); shop_recipes = int(d.get("shop_recipes", 1))
 	shop_staff = int(d.get("shop_staff", 0)); restock_timer = float(d.get("restock_timer", 0.0))
 	restock_pending_qty = int(d.get("restock_pending_qty", 0)); pending_revenue = int(d.get("pending_revenue", 0))
@@ -857,12 +1066,16 @@ func load_game() -> bool:
 func sync_web_debug(extra: Dictionary = {}) -> void:
 	if not OS.has_feature("web"): return
 	var payload: Dictionary = {
-		"screen": active_screen, "locale": I18n.locale,
-		"apostle": apostle_id, "town": town_id, "job": job_id,
+		"screen": active_screen, "location": location, "locale": I18n.locale,
+		"playerName": player_name, "apostle": apostle_id, "town": town_id, "job": job_id,
 		"day": day, "timeSlot": time_slot, "mood": mood, "fatigue": fatigue,
-		"level": level, "gold": gold, "fame": fame, "prosperity": town_prosperity,
+		"level": level, "gold": gold, "earnedGold": total_earned_gold,
+		"fame": fame, "charm": charm, "prosperity": town_prosperity,
 		"shopType": shop_type, "ingredients": ingredients, "pendingRevenue": pending_revenue,
-		"partySize": party.size(), "dungeonFloor": dungeon_floor, "houseTier": house_tier
+		"partySize": party.size(), "dungeonFloor": dungeon_floor,
+		"claimedQuests": claimed_quests.size(), "unlockedCGs": unlocked_cgs.size(),
+		"bgmTown": AudioSynth.has_bgm("town"), "bgmBattle": AudioSynth.has_bgm("battle"),
+		"houseTier": house_tier, "hasSave": has_save_file()
 	}
 	for k in extra.keys():
 		payload[k] = extra[k]
