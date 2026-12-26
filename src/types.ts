@@ -5,7 +5,17 @@ export type ClassId = 'unassigned' | 'mage' | 'swordsman' | 'rogue';
 export type TimeOfDay = 'morning' | 'noon' | 'evening' | 'night';
 export type ShopType = 'cafe' | 'bistro' | 'bakery';
 export type CgId = 'cg_01' | 'cg_02' | 'cg_03' | 'cg_04';
-export type ScreenMode = 'creator' | 'home' | 'town' | 'dungeon';
+export type ScreenMode =
+  | 'creator'
+  | 'home'
+  | 'town_map'
+  | 'facility_guild'
+  | 'facility_jobs'
+  | 'facility_shop'
+  | 'facility_market'
+  | 'facility_equip'
+  | 'outskirts'
+  | 'dungeon';
 
 export type MaterialId = 'flour' | 'coffee' | 'berries' | 'milk' | 'spices';
 
@@ -52,7 +62,7 @@ export interface SaveState {
   classId: ClassId;
   day: number;
   timeOfDay: TimeOfDay;
-  location: 'home' | 'town';
+  location: 'home' | 'town_map' | 'outskirts';
   houseTier: number;
   stats: PlayerStats;
   materials: Record<MaterialId, number>;
@@ -63,6 +73,11 @@ export interface SaveState {
   unlockedCgs: CgId[];
   dungeonsCleared: number;
   jobsCompleted: number;
+  strollsCompleted: number;
+  wildernessExplored: number;
+  mainQuestIndex: number;
+  acceptedSideQuests: string[];
+  claimedSideQuests: string[];
   updatedAt: number;
 }
 

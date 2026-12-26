@@ -95,8 +95,30 @@ export interface Translations {
   tooTired: string;
   // Quests & CG
   questsTitle: string;
+  questTabMain: string;
+  questTabSide: string;
+  questDetailsLabel: string;
+  questObjectiveLabel: string;
+  questRewardsLabel: string;
+  questClaimBtn: string;
+  questAbandonBtn: string;
+  questNoSideEmpty: string;
+  questAllMainDone: string;
   questDone: string;
   questTodo: string;
+  guildSideQuestsTitle: string;
+  guildAcceptQuest: string;
+  guildQuestAccepted: string;
+  guildQuestClaimed: string;
+  townBackMap: string;
+  townJobsPin: string;
+  townJobsDesc: string;
+  townGatePin: string;
+  outskirtsTitle: string;
+  outskirtsDesc: string;
+  outskirtsExploreBtn: string;
+  outskirtsExploreDesc: string;
+  outskirtsPartyReady: string;
   cgTitle: string;
   cgLocked: string;
   // Dungeon
@@ -177,7 +199,7 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     theaterSuccess: '順利完成',
     theaterContinue: '收下成果',
     theaterCgUnlocked: '解鎖全新事件 CG！',
-    townReturnHome: '<< 返回自宅',
+    townReturnHome: '返回自宅',
     townEnterDungeon: '進入 2.5D 地下城',
     townGuildTitle: '冒險者公會',
     townGuildDesc: '自由轉職（法師／劍士／盜賊）與招募公會隊友',
@@ -215,8 +237,30 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     notEnoughGold: '金幣不足！先打工或開店賺取金幣吧。',
     tooTired: '疲勞過高！請先回自宅泡茶休息。',
     questsTitle: '星界任務日誌',
-    questDone: '已完成',
+    questTabMain: '主線任務',
+    questTabSide: '支線任務',
+    questDetailsLabel: '任務詳情',
+    questObjectiveLabel: '當前目標',
+    questRewardsLabel: '任務獎勵',
+    questClaimBtn: '完成並領取獎勵',
+    questAbandonBtn: '放棄任務',
+    questNoSideEmpty: '尚未接取支線任務，請前往城鎮「冒險者公會」承接委託。',
+    questAllMainDone: '所有主線章節皆已圓滿完成！繼續探索星界並收集全部事件 CG 吧。',
+    questDone: '可領獎',
     questTodo: '進行中',
+    guildSideQuestsTitle: '公會支線委託佈告欄',
+    guildAcceptQuest: '承接委託',
+    guildQuestAccepted: '已接取',
+    guildQuestClaimed: '已結案',
+    townBackMap: '返回城鎮地圖',
+    townJobsPin: '城鎮打工佈告欄',
+    townJobsDesc: '承接公會與商會短工，穩定賺取金幣與屬性成長',
+    townGatePin: '城門・出城',
+    outskirtsTitle: '城外郊野據點',
+    outskirtsDesc: '城牆之外的星光原野與古老遺跡入口，整裝完畢即可深入 2.5D 地下城！',
+    outskirtsExploreBtn: '郊野野外探索',
+    outskirtsExploreDesc: '採集稀有原物料、偵察魔物動向並累積實戰經驗',
+    outskirtsPartyReady: '出戰隊伍陣容',
     cgTitle: '里程碑事件 CG 畫冊',
     cgLocked: '尚未解鎖',
     dungeonTitle: '星界地下城・暗影回廊',
@@ -292,7 +336,7 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     theaterSuccess: 'Completed',
     theaterContinue: 'Collect Rewards',
     theaterCgUnlocked: 'New Milestone CG Unlocked!',
-    townReturnHome: '<< Return Home',
+    townReturnHome: 'Return Home',
     townEnterDungeon: 'Enter 2.5D Dungeon',
     townGuildTitle: 'Adventurers Guild',
     townGuildDesc: 'Choose or switch class (Mage / Swordsman / Rogue) & recruit party allies',
@@ -330,8 +374,30 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     notEnoughGold: 'Not enough Gold! Take a job or run your shop first.',
     tooTired: 'Fatigue is too high! Return home for tea and rest.',
     questsTitle: 'Chronicle Quest Log',
-    questDone: 'Done',
+    questTabMain: 'Main Quests',
+    questTabSide: 'Side Quests',
+    questDetailsLabel: 'Quest Details',
+    questObjectiveLabel: 'Objective',
+    questRewardsLabel: 'Rewards',
+    questClaimBtn: 'Complete & Claim',
+    questAbandonBtn: 'Abandon Quest',
+    questNoSideEmpty: 'No active side quests yet. Visit the Town Adventurers Guild to accept commissions.',
+    questAllMainDone: 'All main chronicle chapters are complete! Keep exploring and collecting CGs.',
+    questDone: 'Ready',
     questTodo: 'Active',
+    guildSideQuestsTitle: 'Guild Side Quest Board',
+    guildAcceptQuest: 'Accept Quest',
+    guildQuestAccepted: 'Accepted',
+    guildQuestClaimed: 'Completed',
+    townBackMap: 'Back to Town Map',
+    townJobsPin: 'Town Job Board',
+    townJobsDesc: 'Take part-time shifts across town to earn gold and build stats',
+    townGatePin: 'Town Gate · Outskirts',
+    outskirtsTitle: 'Outskirts Frontier Camp',
+    outskirtsDesc: 'Beyond the city walls lie starlit wilds and the entrance to the 2.5D Dungeon.',
+    outskirtsExploreBtn: 'Wilderness Scouting',
+    outskirtsExploreDesc: 'Forage rare materials, scout monster paths, and earn fame',
+    outskirtsPartyReady: 'Active Expedition Party',
     cgTitle: 'Milestone CG Gallery',
     cgLocked: 'Locked',
     dungeonTitle: 'Astral Dungeon · Shadow Cloister',
@@ -407,7 +473,7 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     theaterSuccess: '完了',
     theaterContinue: '結果を受け取る',
     theaterCgUnlocked: '新規イベントCG解放！',
-    townReturnHome: '<< 自宅へ戻る',
+    townReturnHome: '自宅へ戻る',
     townEnterDungeon: '2.5Dダンジョンへ',
     townGuildTitle: '冒険者ギルド',
     townGuildDesc: '自由転職（魔導師／剣士／盗賊）と仲間パーティ勧誘',
@@ -444,9 +510,31 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     equipOwned: '装備済み',
     notEnoughGold: 'ゴールドが不足しています。',
     tooTired: '疲労が高すぎます。自宅でお茶を飲んで休憩しましょう。',
-    questsTitle: 'クロニクル目標ログ',
-    questDone: '達成',
+    questsTitle: 'クロニクルクエスト日誌',
+    questTabMain: 'メインクエスト',
+    questTabSide: 'サブクエスト',
+    questDetailsLabel: 'クエスト詳細',
+    questObjectiveLabel: '現在の目標',
+    questRewardsLabel: '達成報酬',
+    questClaimBtn: '完了して報酬を受け取る',
+    questAbandonBtn: 'クエストを破棄',
+    questNoSideEmpty: '受注中のサブクエストはありません。街の「冒険者ギルド」で依頼を受けましょう。',
+    questAllMainDone: 'すべてのメインクエストを達成しました！引き続き街の散策やCG収集を楽しもう。',
+    questDone: '達成可能',
     questTodo: '進行中',
+    guildSideQuestsTitle: 'ギルド サブ依頼掲示板',
+    guildAcceptQuest: '依頼を受注',
+    guildQuestAccepted: '受注中',
+    guildQuestClaimed: '達成済み',
+    townBackMap: '街マップへ戻る',
+    townJobsPin: '街のバイト掲示板',
+    townJobsDesc: '街の商会やギルドのアルバイトでゴールドと能力を獲得',
+    townGatePin: '城門・郊外へ',
+    outskirtsTitle: '城外・郊外拠点',
+    outskirtsDesc: '城壁の外に広がる星光の原野と 2.5D ダンジョンの入口。準備を整えて挑もう！',
+    outskirtsExploreBtn: '郊外の野外探索',
+    outskirtsExploreDesc: '希少素材の採取や魔物の偵察で名声と素材を獲得',
+    outskirtsPartyReady: '出撃パーティ編成',
     cgTitle: 'イベントCGコレクション',
     cgLocked: '未解放',
     dungeonTitle: '星界ダンジョン・影の回廊',

@@ -6,9 +6,24 @@ export function loadLocalSave(): SaveState | null {
   try {
     const raw = localStorage.getItem(SAVE_STORAGE_KEY);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as SaveState;
+    const parsed = JSON.parse(raw) as Partial<SaveState> & { location?: string };
     if (!parsed || typeof parsed !== 'object' || !parsed.apostle || !parsed.stats) return null;
-    return parsed;
+    const rawLoc = String(parsed.location || 'home');
+    const loc: SaveState['location'] =
+      rawLoc === 'town' || rawLoc === 'town_map'
+        ? 'town_map'
+        : rawLoc === 'outskirts'
+        ? 'outskirts'
+        : 'home';
+    return {
+      ...(parsed as SaveState),
+      location: loc,
+      strollsCompleted: parsed.strollsCompleted ?? 0,
+      wildernessExplored: parsed.wildernessExplored ?? 0,
+      mainQuestIndex: parsed.mainQuestIndex ?? 0,
+      acceptedSideQuests: Array.isArray(parsed.acceptedSideQuests) ? parsed.acceptedSideQuests : [],
+      claimedSideQuests: Array.isArray(parsed.claimedSideQuests) ? parsed.claimedSideQuests : [],
+    };
   } catch {
     return null;
   }

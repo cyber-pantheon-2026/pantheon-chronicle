@@ -385,6 +385,11 @@ export function createInitialSave(playerName: string, apostle: ApostleId, town: 
     unlockedCgs: [],
     dungeonsCleared: 0,
     jobsCompleted: 0,
+    strollsCompleted: 0,
+    wildernessExplored: 0,
+    mainQuestIndex: 0,
+    acceptedSideQuests: [],
+    claimedSideQuests: [],
     updatedAt: Date.now(),
   };
 }

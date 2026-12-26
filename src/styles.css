@@ -221,6 +221,12 @@ button {
   background: linear-gradient(180deg, var(--gold-200), var(--gold-400));
   color: #181326;
   font-size: 0.78rem;
+  white-space: nowrap;
+}
+
+.btn-gold-sm span,
+.btn-gold-lg span {
+  color: #181326;
 }
 
 .btn-glass-icon {
@@ -1343,5 +1349,556 @@ button:disabled {
   .skill-btns {
     flex-wrap: wrap;
     justify-content: flex-end;
+  }
+}
+
+/* ============================================================================
+   Upgrade: Grounded Larger Home Standee, Dual-Column Quest Log, Interactive
+   Town Map Pins, Full-Screen Facilities & Outskirts Gate
+   ============================================================================ */
+.home-stage {
+  align-items: stretch;
+  padding-bottom: 0;
+}
+
+.home-stage .home-stat-card,
+.home-stage .home-command-deck {
+  align-self: start;
+}
+
+.home-stage .home-center-stage {
+  min-height: calc(100vh - 76px);
+  justify-content: flex-end;
+  padding-bottom: 0;
+}
+
+.home-stage .home-standee {
+  max-height: 78vh;
+  margin-bottom: -6px;
+}
+
+/* ── Classic MMORPG Dual-Column Quest Log ────────────── */
+.quest-rpg-modal {
+  width: min(860px, 100%);
+}
+
+.quest-tabs {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 0.9rem;
+}
+
+.quest-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.5rem 1rem;
+  border-radius: 8px;
+  border: 1px solid var(--rule);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-2);
+  font-weight: 700;
+  font-size: 0.86rem;
+}
+
+.quest-tab-btn.active {
+  border-color: var(--gold-200);
+  background: linear-gradient(180deg, rgba(231, 194, 120, 0.28), rgba(166, 120, 46, 0.22));
+  color: var(--gold-200);
+}
+
+.quest-tab-badge {
+  padding: 0.08rem 0.45rem;
+  border-radius: 6px;
+  background: rgba(12, 10, 20, 0.72);
+  font-size: 0.75rem;
+}
+
+.quest-dual-grid {
+  display: grid;
+  grid-template-columns: minmax(220px, 0.85fr) minmax(0, 1.35fr);
+  gap: 1rem;
+  min-height: 340px;
+}
+
+.quest-list-col {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding-right: 0.65rem;
+  border-right: 1px solid rgba(231, 194, 120, 0.2);
+}
+
+.quest-list-item {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.7rem 0.75rem;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.04);
+  text-align: left;
+}
+
+.quest-list-item.active {
+  border-color: var(--gold-200);
+  background: rgba(231, 194, 120, 0.18);
+}
+
+.quest-item-text {
+  min-width: 0;
+  flex: 1;
+}
+
+.quest-chapter-tag {
+  display: block;
+  font-size: 0.7rem;
+  color: var(--gold-300);
+  margin-bottom: 0.12rem;
+}
+
+.quest-item-text strong {
+  display: block;
+  font-size: 0.86rem;
+  color: var(--text-1);
+}
+
+.quest-status-chip {
+  font-style: normal;
+  font-size: 0.72rem;
+  padding: 0.14rem 0.42rem;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+.quest-status-chip.ready {
+  background: rgba(52, 211, 153, 0.22);
+  color: #6ee7b7;
+  font-weight: 700;
+}
+
+.quest-detail-col {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.quest-detail-title {
+  margin: 0.2rem 0 0.45rem;
+  font-family: 'Cinzel', 'Noto Serif TC', serif;
+  font-size: 1.15rem;
+  color: var(--gold-200);
+}
+
+.quest-story-p {
+  margin: 0;
+  font-size: 0.86rem;
+  color: var(--text-2);
+  line-height: 1.6;
+}
+
+.quest-objective-card {
+  padding: 0.75rem 0.9rem;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--rule);
+}
+
+.quest-objective-card p {
+  margin: 0.25rem 0 0.5rem;
+  font-size: 0.86rem;
+}
+
+.quest-progress-pill {
+  display: inline-block;
+  padding: 0.2rem 0.6rem;
+  border-radius: 6px;
+  background: rgba(231, 194, 120, 0.16);
+  color: var(--gold-200);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.quest-progress-pill.ready {
+  background: rgba(52, 211, 153, 0.22);
+  color: #6ee7b7;
+}
+
+.reward-cards-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  margin-top: 0.45rem;
+}
+
+.reward-card {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.45rem 0.7rem;
+  border-radius: 8px;
+  border: 1px solid var(--rule);
+  background: rgba(16, 13, 28, 0.85);
+  font-size: 0.82rem;
+}
+
+.reward-card span {
+  font-size: 0.74rem;
+  color: var(--text-2);
+}
+
+.quest-detail-actions {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.quest-empty-state {
+  padding: 1.5rem 1rem;
+  border-radius: 8px;
+  border: 1px dashed var(--rule);
+  background: rgba(255, 255, 255, 0.03);
+  text-align: center;
+  color: var(--text-2);
+  font-size: 0.86rem;
+}
+
+/* ── Interactive Fantasy Town Map + Full-Screen Facilities ── */
+.town-map-stage,
+.facility-stage {
+  position: relative;
+  flex: 1;
+  width: 100%;
+  min-height: calc(100vh - 54px);
+  overflow: hidden;
+  padding: 1rem 1.25rem;
+  display: flex;
+  flex-direction: column;
+}
+
+.scene-top-bar {
+  position: relative;
+  z-index: 15;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.btn-glass-top {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.5rem 0.9rem;
+  border-radius: 8px;
+  border: 1px solid var(--gold-300);
+  background: rgba(14, 11, 24, 0.86);
+  color: var(--gold-200);
+  font-weight: 700;
+  font-size: 0.85rem;
+}
+
+.town-status-pill b {
+  color: var(--gold-200);
+}
+
+.town-map-standee-wrap {
+  position: absolute;
+  left: 1.25rem;
+  bottom: 0;
+  width: clamp(230px, 25vw, 350px);
+  z-index: 8;
+  pointer-events: none;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+}
+
+.town-map-standee {
+  max-height: 76vh;
+  max-width: 100%;
+  object-fit: contain;
+}
+
+.town-pins-layer {
+  position: relative;
+  z-index: 12;
+  flex: 1;
+  min-height: 72vh;
+}
+
+@keyframes pinPulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(231, 194, 120, 0.55), 0 8px 20px rgba(0, 0, 0, 0.6);
+  }
+  50% {
+    box-shadow: 0 0 0 10px rgba(231, 194, 120, 0), 0 8px 24px rgba(0, 0, 0, 0.65);
+  }
+}
+
+.map-pin-btn {
+  position: absolute;
+  left: var(--pin-x);
+  top: var(--pin-y);
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  transition: transform 0.16s ease;
+}
+
+.map-pin-btn:hover {
+  transform: translate(-50%, -56%) scale(1.06);
+}
+
+.map-pin-orb {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--gold-200);
+  background: radial-gradient(circle at 35% 30%, #3a2d5c, #161126);
+  color: var(--gold-200);
+  animation: pinPulse 2.4s ease-in-out infinite;
+}
+
+.map-pin-btn.is-gate .map-pin-orb {
+  border-color: #fda4af;
+  background: radial-gradient(circle at 35% 30%, #be123c, #4c0519);
+  color: #fff;
+}
+
+.map-pin-label {
+  padding: 0.24rem 0.65rem;
+  border-radius: 7px;
+  border: 1px solid var(--gold-300);
+  background: rgba(12, 10, 20, 0.88);
+  color: var(--parchment);
+  font-size: 0.8rem;
+  font-weight: 700;
+  white-space: nowrap;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
+}
+
+.map-pin-btn.is-gate .map-pin-label {
+  border-color: #fda4af;
+  color: #ffe4e6;
+}
+
+.scene-floating-toast {
+  position: fixed;
+  bottom: 1.25rem;
+  right: 1.25rem;
+  z-index: 40;
+  padding: 0.6rem 1rem;
+  border-radius: 8px;
+  background: rgba(20, 16, 36, 0.94);
+  border: 1px solid var(--gold-300);
+  color: var(--gold-200);
+  font-weight: 700;
+  font-size: 0.86rem;
+}
+
+/* ── Full-Screen Facility & Outskirts Layout ─────────── */
+.facility-body-grid {
+  position: relative;
+  z-index: 10;
+  flex: 1;
+  display: grid;
+  grid-template-columns: clamp(220px, 24vw, 340px) minmax(0, 1fr);
+  gap: 1.5rem;
+  align-items: start;
+}
+
+.facility-standee-col {
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  min-height: 74vh;
+}
+
+.facility-standee {
+  max-height: 74vh;
+  max-width: 100%;
+  object-fit: contain;
+}
+
+.facility-main-panel {
+  max-height: calc(100vh - 130px);
+  overflow-y: auto;
+  padding: 1.35rem;
+}
+
+.facility-panel-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.facility-jobs-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.8rem;
+}
+
+.facility-job-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.95rem 1rem;
+  border-radius: 10px;
+  border: 1px solid var(--rule);
+  background: rgba(26, 20, 44, 0.76);
+  text-align: left;
+}
+
+.facility-job-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.facility-job-top strong {
+  font-size: 0.96rem;
+  color: var(--gold-200);
+}
+
+.job-gold-tag {
+  padding: 0.14rem 0.5rem;
+  border-radius: 6px;
+  background: rgba(231, 194, 120, 0.2);
+  color: var(--gold-200);
+  font-weight: 800;
+  font-size: 0.8rem;
+}
+
+.facility-job-card p {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--text-2);
+  line-height: 1.45;
+}
+
+.facility-job-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.75rem;
+  color: var(--gold-300);
+}
+
+.outskirts-party-box {
+  padding: 0.85rem 1rem;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--rule);
+  margin-bottom: 1rem;
+}
+
+.outskirts-actions {
+  display: grid;
+  gap: 0.7rem;
+}
+
+@media (max-width: 960px) {
+  .home-stage .home-center-stage {
+    min-height: auto;
+  }
+
+  .home-stage .home-standee {
+    max-height: 44vh;
+    margin-bottom: 0;
+  }
+
+  .quest-dual-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .quest-list-col {
+    padding-right: 0;
+    border-right: 0;
+    border-bottom: 1px solid rgba(231, 194, 120, 0.2);
+    padding-bottom: 0.75rem;
+  }
+
+  .town-map-standee-wrap {
+    position: relative;
+    left: auto;
+    bottom: auto;
+    width: 100%;
+    margin-bottom: 0.75rem;
+  }
+
+  .town-map-standee {
+    max-height: 36vh;
+  }
+
+  .town-pins-layer {
+    min-height: auto;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.65rem;
+  }
+
+  .map-pin-btn {
+    position: static;
+    transform: none;
+    flex-direction: row;
+    justify-content: flex-start;
+    padding: 0.55rem 0.7rem;
+    border-radius: 10px;
+    border: 1px solid var(--rule);
+    background: rgba(14, 11, 24, 0.86);
+  }
+
+  .map-pin-btn:hover {
+    transform: none;
+  }
+
+  .map-pin-orb {
+    width: 34px;
+    height: 34px;
+    flex-shrink: 0;
+  }
+
+  .map-pin-label {
+    border: 0;
+    background: transparent;
+    padding: 0;
+    box-shadow: none;
+    white-space: normal;
+    text-align: left;
+    font-size: 0.78rem;
+  }
+
+  .facility-body-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .facility-standee-col {
+    min-height: auto;
+  }
+
+  .facility-standee {
+    max-height: 34vh;
+  }
+
+  .facility-main-panel {
+    max-height: none;
+  }
+
+  .facility-jobs-grid {
+    grid-template-columns: 1fr;
   }
 }

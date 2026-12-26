@@ -16,13 +16,17 @@ import {
 } from './types';
 import { TRANSLATIONS } from './i18n';
 import { createInitialSave, EquipItemDef, HOUSE_TIERS, JobDef, RecipeDef } from './data/gameData';
+import { QuestDef } from './data/quests';
 import { clearLocalSave, loadLocalSave, persistLocalSave } from './engine/cloudSave';
 import { bgm } from './engine/audio';
 import { CreatorScreen } from './components/CreatorScreen';
 import { HomeScreen } from './components/HomeScreen';
-import { TownScreen } from './components/TownScreen';
+import { TownMapScreen } from './components/TownMapScreen';
+import { FacilityKind, TownFacilityScreen } from './components/TownFacilityScreen';
+import { OutskirtsScreen } from './components/OutskirtsScreen';
 import { Dungeon3D } from './components/Dungeon3D';
 import { ActivityTheaterModal } from './components/ActivityTheaterModal';
+import { QuestLogModal } from './components/QuestLogModal';
 import { CgGalleryModal } from './components/CgGalleryModal';
 import { CloudSaveModal } from './components/CloudSaveModal';
 
@@ -53,6 +57,7 @@ export default function App() {
   const [volume, setVolume] = useState(() => bgm.getVolume());
   const [toast, setToast] = useState<string | null>(null);
   const [theater, setTheater] = useState<ActivityTheaterResult | null>(null);
+  const [questsOpen, setQuestsOpen] = useState(false);
   const [cgOpen, setCgOpen] = useState(false);
   const [cloudOpen, setCloudOpen] = useState(false);
   const [newGameConfirm, setNewGameConfirm] = useState(false);
@@ -64,18 +69,15 @@ export default function App() {
     setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 2800);
   };
 
-  // Persist save automatically
   useEffect(() => {
     if (save) persistLocalSave(save);
   }, [save]);
 
-  // Persist locale
   const changeLocale = (next: Locale) => {
     setLocale(next);
     localStorage.setItem(LOCALE_KEY, next);
   };
 
-  // Unlock audio on first gesture & switch BGM track by screen
   useEffect(() => {
     const unlock = () => bgm.unlock();
     window.addEventListener('pointerdown', unlock, { once: true });
@@ -135,17 +137,16 @@ export default function App() {
       jobsCompleted: save.jobsCompleted + 1,
     });
 
-    const deltas = [
-      { label: t.statGold, value: `+${goldGain + passiveGold} G`, positive: true },
-      { label: job.statKey.toUpperCase(), value: `+${statGain}`, positive: true },
-      { label: t.statFatigue, value: `+${job.fatigue}`, positive: false },
-    ];
     setTheater({
       title: job.name[locale],
-      subtitle: t.homeJobsTitle,
+      subtitle: t.townJobsPin,
       lines: job.lines[locale],
       isGreatSuccess: great,
-      deltas,
+      deltas: [
+        { label: t.statGold, value: `+${goldGain + passiveGold} G`, positive: true },
+        { label: job.statKey.toUpperCase(), value: `+${statGain}`, positive: true },
+        { label: t.statFatigue, value: `+${job.fatigue}`, positive: false },
+      ],
     });
   };
 
@@ -153,14 +154,18 @@ export default function App() {
     if (!save) return;
     const { day, timeOfDay, passiveGold } = advanceTime(save);
     const fatigueDrop = 32 + save.houseTier * 6;
-    const nextStats = {
-      ...save.stats,
-      stamina: save.stats.maxStamina,
-      fatigue: Math.max(0, save.stats.fatigue - fatigueDrop),
-      mood: Math.min(100, save.stats.mood + 18),
-      gold: save.stats.gold + passiveGold,
-    };
-    setSave({ ...save, day, timeOfDay, stats: nextStats });
+    setSave({
+      ...save,
+      day,
+      timeOfDay,
+      stats: {
+        ...save.stats,
+        stamina: save.stats.maxStamina,
+        fatigue: Math.max(0, save.stats.fatigue - fatigueDrop),
+        mood: Math.min(100, save.stats.mood + 18),
+        gold: save.stats.gold + passiveGold,
+      },
+    });
     setTheater({
       title: t.homeRestBtn,
       subtitle: t.homeTitle,
@@ -230,12 +235,59 @@ export default function App() {
         deltas: [{ label: t.statFame, value: '+8', positive: true }],
         unlockedCg: 'cg_02',
       });
+    } else {
+      showToast(`${t.guildCurrentClass}: ${t.classNames[cls]}`);
     }
   };
 
-  const handleHireAlly = (ally: PartyMember) => {
+  const handleAcceptSideQuest = (questId: string) => {
+    if (!save || save.acceptedSideQuests.includes(questId)) return;
+    setSave({ ...save, acceptedSideQuests: [...save.acceptedSideQuests, questId] });
+    showToast(t.guildQuestAccepted);
+  };
+
+  const handleClaimQuest = (quest: QuestDef) => {
+    if (!save || !quest.isComplete(save)) return;
+    const goldGain = quest.rewards.gold ?? 0;
+    const fameGain = quest.rewards.fame ?? 0;
+    const potionGain = quest.rewards.potions ?? 0;
+
+    if (quest.category === 'main') {
+      setSave({
+        ...save,
+        mainQuestIndex: save.mainQuestIndex + 1,
+        potions: save.potions + potionGain,
+        stats: {
+          ...save.stats,
+          gold: save.stats.gold + goldGain,
+          fame: save.stats.fame + fameGain,
+        },
+      });
+    } else {
+      setSave({
+        ...save,
+        claimedSideQuests: [...save.claimedSideQuests, quest.id],
+        potions: save.potions + potionGain,
+        stats: {
+          ...save.stats,
+          gold: save.stats.gold + goldGain,
+          fame: save.stats.fame + fameGain,
+        },
+      });
+    }
+    showToast(`${quest.title[locale]} +${goldGain}G`);
+  };
+
+  const handleAbandonSideQuest = (questId: string) => {
     if (!save) return;
-    if (save.party.length >= 2) return;
+    setSave({
+      ...save,
+      acceptedSideQuests: save.acceptedSideQuests.filter((id) => id !== questId),
+    });
+  };
+
+  const handleHireAlly = (ally: PartyMember) => {
+    if (!save || save.party.length >= 2) return;
     if (save.stats.gold < ally.hireCost) {
       showToast(t.notEnoughGold);
       return;
@@ -419,6 +471,7 @@ export default function App() {
       ...save,
       day,
       timeOfDay,
+      strollsCompleted: save.strollsCompleted + 1,
       unlockedCgs,
       stats: {
         ...save.stats,
@@ -452,6 +505,44 @@ export default function App() {
     });
   };
 
+  const handleExploreWilderness = () => {
+    if (!save) return;
+    if (save.stats.fatigue >= 90) {
+      showToast(t.tooTired);
+      return;
+    }
+    const { day, timeOfDay, passiveGold } = advanceTime(save);
+    setSave({
+      ...save,
+      day,
+      timeOfDay,
+      wildernessExplored: save.wildernessExplored + 1,
+      materials: { ...save.materials, berries: save.materials.berries + 2, spices: save.materials.spices + 1 },
+      stats: {
+        ...save.stats,
+        gold: save.stats.gold + 60 + passiveGold,
+        fame: save.stats.fame + 6,
+        fatigue: Math.min(100, save.stats.fatigue + 15),
+      },
+    });
+    setTheater({
+      title: t.outskirtsExploreBtn,
+      subtitle: t.outskirtsTitle,
+      lines:
+        locale === 'en'
+          ? ['Scouting starlit trails outside the town walls…', 'Gathered rare moon berries and charted enemy patrols!']
+          : locale === 'ja'
+          ? ['城壁外の星光トレイルを慎重に偵察中…', '希少な月光ベリーを採取し魔物の動きも把握した！']
+          : ['沿著城牆外的星光林道謹慎偵察魔物足跡…', '順利採集到稀有月光漿果與香料，實戰直覺大增！'],
+      isGreatSuccess: true,
+      deltas: [
+        { label: t.statGold, value: `+${60 + passiveGold} G`, positive: true },
+        { label: t.statFame, value: '+6', positive: true },
+        { label: t.materialNames.berries, value: '+2', positive: true },
+      ],
+    });
+  };
+
   const handleDungeonExit = (res: {
     victory: boolean;
     goldEarned: number;
@@ -470,7 +561,7 @@ export default function App() {
       ...save,
       day,
       timeOfDay,
-      location: 'town',
+      location: 'outskirts',
       potions: Math.max(0, save.potions - res.potionsUsed),
       dungeonsCleared: save.dungeonsCleared + (res.victory ? 1 : 0),
       unlockedCgs,
@@ -484,7 +575,7 @@ export default function App() {
         fatigue: Math.min(100, save.stats.fatigue + 18),
       },
     });
-    setScreen('town');
+    setScreen('outskirts');
     if (unlockCg4) {
       setTheater({
         title: t.dungeonVictoryTitle,
@@ -505,9 +596,17 @@ export default function App() {
     }
   };
 
+  const facilityMap: Partial<Record<ScreenMode, FacilityKind>> = {
+    facility_guild: 'guild',
+    facility_jobs: 'jobs',
+    facility_shop: 'shop',
+    facility_market: 'market',
+    facility_equip: 'equip',
+  };
+  const activeFacility = facilityMap[screen] || null;
+
   return (
     <div className="app-root">
-      {/* Persistent Top Chrome */}
       <header className="top-bar">
         <div className="top-bar-left">
           <img src="./assets/ui/cp_boot_logo.png" alt="" className="brand-crest" />
@@ -593,7 +692,6 @@ export default function App() {
         </div>
       </header>
 
-      {/* Main Screen Switch */}
       <main className="main-stage">
         {screen === 'creator' && (
           <CreatorScreen t={t} locale={locale} onStart={handleStartNewJourney} />
@@ -604,20 +702,20 @@ export default function App() {
             t={t}
             locale={locale}
             save={save}
-            onRunJob={handleRunJob}
             onRest={handleRest}
             onUpgradeHouse={handleUpgradeHouse}
+            onOpenQuests={() => setQuestsOpen(true)}
             onOpenCg={() => setCgOpen(true)}
             onGoTown={() => {
-              setSave({ ...save, location: 'town' });
-              setScreen('town');
+              setSave({ ...save, location: 'town_map' });
+              setScreen('town_map');
             }}
             toast={toast}
           />
         )}
 
-        {screen === 'town' && save && (
-          <TownScreen
+        {screen === 'town_map' && save && (
+          <TownMapScreen
             t={t}
             locale={locale}
             save={save}
@@ -626,16 +724,50 @@ export default function App() {
               setSave({ ...save, location: 'home' });
               setScreen('home');
             }}
-            onEnterDungeon={() => setScreen('dungeon')}
+            onOpenQuests={() => setQuestsOpen(true)}
+            onNavigate={(next) => {
+              if (next === 'outskirts') {
+                setSave({ ...save, location: 'outskirts' });
+              }
+              setScreen(next);
+            }}
+            onTownStroll={handleTownStroll}
+          />
+        )}
+
+        {activeFacility && save && (
+          <TownFacilityScreen
+            kind={activeFacility}
+            t={t}
+            locale={locale}
+            save={save}
+            toast={toast}
+            onBackToMap={() => setScreen('town_map')}
             onSelectClass={handleSelectClass}
             onHireAlly={handleHireAlly}
+            onAcceptSideQuest={handleAcceptSideQuest}
+            onRunJob={handleRunJob}
             onOpenShop={handleOpenShop}
             onRunShopShift={handleRunShopShift}
             onHireStaff={handleHireStaff}
             onCraftRecipe={handleCraftRecipe}
             onBuyMaterial={handleBuyMaterial}
             onBuyEquip={handleBuyEquip}
-            onTownStroll={handleTownStroll}
+          />
+        )}
+
+        {screen === 'outskirts' && save && (
+          <OutskirtsScreen
+            t={t}
+            locale={locale}
+            save={save}
+            toast={toast}
+            onBackToTownMap={() => {
+              setSave({ ...save, location: 'town_map' });
+              setScreen('town_map');
+            }}
+            onEnterDungeon={() => setScreen('dungeon')}
+            onExploreWilderness={handleExploreWilderness}
           />
         )}
 
@@ -644,7 +776,6 @@ export default function App() {
         )}
       </main>
 
-      {/* Modals */}
       {theater && save && (
         <ActivityTheaterModal
           t={t}
@@ -652,6 +783,17 @@ export default function App() {
           apostle={save.apostle}
           result={theater}
           onFinish={() => setTheater(null)}
+        />
+      )}
+
+      {questsOpen && save && (
+        <QuestLogModal
+          t={t}
+          locale={locale}
+          save={save}
+          onClaimQuest={handleClaimQuest}
+          onAbandonSideQuest={handleAbandonSideQuest}
+          onClose={() => setQuestsOpen(false)}
         />
       )}
 
