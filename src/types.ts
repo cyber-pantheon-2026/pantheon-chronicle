@@ -19,6 +19,14 @@ export type ScreenMode =
   | 'facility_shop'
   | 'facility_market'
   | 'facility_equip'
+  | 'facility_cathedral'
+  | 'facility_library'
+  | 'facility_portal'
+  | 'facility_barracks'
+  | 'facility_fishing'
+  | 'facility_manor'
+  | 'facility_general'
+  | 'facility_blackmarket'
   | 'outskirts'
   | 'dungeon';
 
@@ -85,6 +93,12 @@ export interface TownDungeonInstance {
   cooldownUntilDay: number;
 }
 
+export interface ManorState {
+  owned: boolean;
+  crop: MaterialId;
+  workers: number;
+}
+
 export interface EquippedGear {
   weapon: string | null;
   armor: string | null;
@@ -117,6 +131,14 @@ export interface SaveState {
   shopsByTown: Partial<Record<TownId, ShopState>>;
   /** Per-town randomized named dungeons with independent 5-day core cooldowns */
   townDungeons: Record<TownId, TownDungeonInstance[]>;
+  /** Towns visited by player (unlocks Astral Portal instant warp) */
+  visitedTowns: TownId[];
+  /** Per-town suburban farming manors (small towns only) */
+  manorsByTown: Partial<Record<TownId, ManorState>>;
+  /** Day number when Cathedral combat blessing (+8 ATK / +6 DEF) was granted */
+  dailyBlessingDay: number;
+  /** Total coastal catches landed */
+  fishCatchCount: number;
   unlockedCgs: CgId[];
   dungeonsCleared: number;
   clearedRanks: DungeonRank[];

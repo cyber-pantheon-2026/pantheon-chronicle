@@ -1,20 +1,28 @@
 import React, { useState } from 'react';
 import {
   ArrowLeft,
+  BookOpen,
   Briefcase,
   CheckCircle2,
+  Church,
   Coins,
+  EyeOff,
+  Fish,
   Map as MapIcon,
   Moon,
+  Orbit,
+  Package,
   RefreshCw,
   ScrollText,
   Shield,
   ShoppingBag,
   Sparkles,
   Store,
+  Swords,
   Users,
+  Wheat,
 } from 'lucide-react';
-import { ClassId, DropId, Locale, MaterialId, PartyMember, SaveState, ShopOwnership, ShopType } from '../types';
+import { ClassId, DropId, Locale, MaterialId, PartyMember, SaveState, ShopOwnership, ShopType, TownId } from '../types';
 import { Translations } from '../i18n';
 import {
   COUNTRY_MAP_COST,
@@ -22,8 +30,9 @@ import {
   EQUIP_ITEMS,
   EquipItemDef,
   generateGuildCandidates,
+  getDailyNoticeBoard,
+  getTownEquipInventory,
   JobDef,
-  JOBS,
   MATERIAL_BASE_PRICE,
   MONSTER_DROPS,
   RECIPES,
@@ -35,8 +44,9 @@ import {
 import { SIDE_QUESTS } from '../data/quests';
 import { PlayerStatCard } from './PlayerStatCard';
 import { ItemIcon } from './ItemIcon';
+import { LandmarkKind, TownLandmarkPanel } from './TownLandmarkPanel';
 
-export type FacilityKind = 'guild' | 'jobs' | 'shop' | 'market' | 'equip';
+export type FacilityKind = 'guild' | 'jobs' | 'shop' | 'market' | 'equip' | LandmarkKind;
 
 interface TownFacilityScreenProps {
   kind: FacilityKind;
@@ -64,7 +74,19 @@ interface TownFacilityScreenProps {
   onBuyMaterial: (mat: MaterialId, price: number) => void;
   onBuyCountryMap: () => void;
   onBuyWorldMap: () => void;
-  onBuyEquip: (item: EquipItemDef) => void;
+  onBuyEquip: (item: EquipItemDef, dynamicPrice: number) => void;
+  onCathedralPray: () => void;
+  onCathedralDonate: () => void;
+  onLibraryStudy: () => void;
+  onPortalWarp: (dest: TownId) => void;
+  onBarracksTrain: () => void;
+  onBarracksBounty: () => void;
+  onGoFishing: () => void;
+  onBuyManor: () => void;
+  onSetManorCrop: (crop: MaterialId) => void;
+  onChangeManorWorkers: (delta: number) => void;
+  onBuyGeneralItem: (itemId: 'hp_potion' | 'potion_elixir' | 'key_dungeon' | 'country_map' | 'world_map', price: number) => void;
+  onBuyBlackMarketItem: (itemId: 'potion_elixir' | 'key_dungeon' | 'shadow_blade' | 'world_map', price: number) => void;
 }
 
 const MATERIAL_KEYS: MaterialId[] = ['flour', 'coffee', 'berries', 'milk', 'spices'];
@@ -98,6 +120,18 @@ export const TownFacilityScreen: React.FC<TownFacilityScreenProps> = ({
   onBuyCountryMap,
   onBuyWorldMap,
   onBuyEquip,
+  onCathedralPray,
+  onCathedralDonate,
+  onLibraryStudy,
+  onPortalWarp,
+  onBarracksTrain,
+  onBarracksBounty,
+  onGoFishing,
+  onBuyManor,
+  onSetManorCrop,
+  onChangeManorWorkers,
+  onBuyGeneralItem,
+  onBuyBlackMarketItem,
 }) => {
   const [candidates, setCandidates] = useState<PartyMember[]>(() => generateGuildCandidates(save.day * 37));
   const [selectedShopType, setSelectedShopType] = useState<ShopType>('cafe');
@@ -109,6 +143,8 @@ export const TownFacilityScreen: React.FC<TownFacilityScreenProps> = ({
   const townDef = TOWNS.find((tw) => tw.id === save.town) || TOWNS[0];
   const localShop = save.shopsByTown?.[save.town] || createEmptyShop();
   const remoteShops = TOWNS.filter((tw) => tw.id !== save.town && save.shopsByTown?.[tw.id]?.opened);
+  const dailyNoticeJobs = getDailyNoticeBoard(save.day, save.town);
+  const dynamicEquips = getTownEquipInventory(save.day, save.town);
 
   const staffCost = 140 + localShop.staffCount * 90;
   const branchCost = 360 + localShop.branches * 240;
@@ -122,14 +158,78 @@ export const TownFacilityScreen: React.FC<TownFacilityScreenProps> = ({
 
   const titles: Record<FacilityKind, { title: string; desc: string; icon: React.ReactNode }> = {
     guild: { title: t.townGuildTitle, desc: t.townGuildDesc, icon: <Users size={20} /> },
-    jobs: { title: t.townJobsPin, desc: t.townJobsDesc, icon: <Briefcase size={20} /> },
+    jobs: {
+      title: `${t.townJobsPin} · Day ${save.day}`,
+      desc:
+        locale === 'en'
+          ? 'Daily rotating notices tailored to this town & nation!'
+          : locale === 'ja'
+          ? '日付と街・国の特色に応じて毎日入れ替わる依頼掲示板！'
+          : '依日期、小鎮／大城市與四國特色每日自動刷新！',
+      icon: <Briefcase size={20} />,
+    },
     shop: {
       title: localShop.opened ? localShop.name || t.shopTypeNames[localShop.type] : t.townShopTitle,
       desc: t.townShopDesc,
       icon: <Store size={20} />,
     },
-    market: { title: t.townMarketTitle, desc: t.townMarketDesc, icon: <ShoppingBag size={20} /> },
-    equip: { title: t.townEquipTitle, desc: t.townEquipDesc, icon: <Shield size={20} /> },
+    market: {
+      title: townDef.isCoastal
+        ? locale === 'en' ? 'Harbor Fish Market' : locale === 'ja' ? '海港の魚市場' : '海港漁市與市集'
+        : t.townMarketTitle,
+      desc: t.townMarketDesc,
+      icon: townDef.isCoastal ? <Fish size={20} /> : <ShoppingBag size={20} />,
+    },
+    equip: {
+      title: t.townEquipTitle,
+      desc:
+        locale === 'en'
+          ? 'Dynamic daily prices & rotating local stock (85%–120%)'
+          : locale === 'ja'
+          ? '日替わり相場（85%〜120%）＆街ごとの在庫ローテーション'
+          : '每日動態物價浮動（85%～120%）與城鎮專屬庫存輪換',
+      icon: <Shield size={20} />,
+    },
+    cathedral: {
+      title: locale === 'en' ? 'Starlight Cathedral' : locale === 'ja' ? '星輝大聖堂' : '星輝大教堂',
+      desc: locale === 'en' ? 'Grand City sacred sanctuary for blessings & charity.' : locale === 'ja' ? '大都市の聖堂。祝福と寄付で名声を獲得。' : '大城市專屬地標：祈福領取當日戰鬥祝福或捐獻名聲。',
+      icon: <Church size={20} />,
+    },
+    library: {
+      title: locale === 'en' ? 'Royal Library' : locale === 'ja' ? '王立図書館' : '王立圖書館',
+      desc: locale === 'en' ? 'Study arcane grimoires to raise Magic & Charm.' : locale === 'ja' ? '古代魔導書を研鑽して魔力と魅力を大幅強化。' : '大城市專屬地標：研讀魔導典籍大幅提升魔力與魅力。',
+      icon: <BookOpen size={20} />,
+    },
+    portal: {
+      title: locale === 'en' ? 'Astral Warp Gate' : locale === 'ja' ? '星界転移陣' : '星界傳送陣',
+      desc: locale === 'en' ? 'Instant 0-day safe travel to visited towns.' : locale === 'ja' ? '訪問済みの街へ0日で安全瞬間転移。' : '大城市專屬地標：付費 0 天耗時瞬間傳送至已造訪城鎮。',
+      icon: <Orbit size={20} />,
+    },
+    barracks: {
+      title: locale === 'en' ? 'Imperial Barracks' : locale === 'ja' ? '王城兵舎' : '王城軍營',
+      desc: locale === 'en' ? 'Garrison combat drills & high-bounty royal orders.' : locale === 'ja' ? '騎士団の軍事訓練と高報酬の討伐軍令。' : '大城市專屬地標：軍事操練提升戰力或接取討伐軍令。',
+      icon: <Swords size={20} />,
+    },
+    fishing: {
+      title: locale === 'en' ? 'Coastal Fishing Pier' : locale === 'ja' ? '海辺の釣り場' : '海濱釣魚點',
+      desc: locale === 'en' ? 'Coastal town exclusive! Catch fish, pearls & relics.' : locale === 'ja' ? '海沿いの街限定！鮮魚や真珠を釣り上げよう。' : '靠海小鎮專屬地標：揮竿垂釣賺取海產與珍寶！',
+      icon: <Fish size={20} />,
+    },
+    manor: {
+      title: locale === 'en' ? 'Suburban Farming Manor' : locale === 'ja' ? '郊外農園荘園' : '鎮郊莊園農地',
+      desc: locale === 'en' ? 'Own farmland & hire workers for automatic daily harvests.' : locale === 'ja' ? '農園を購入し農夫を雇って毎朝自動収穫！' : '小鎮專屬置產：買下莊園並配置農夫，每朝自動收成入庫！',
+      icon: <Wheat size={20} />,
+    },
+    general: {
+      title: locale === 'en' ? 'General Store' : locale === 'ja' ? '城鎮雑貨屋' : '城鎮雜貨店',
+      desc: locale === 'en' ? 'Daily supplies, dungeon reset keys & map scrolls.' : locale === 'ja' ? '旅の補給品・迷宮リセット鍵・地図巻物を販売。' : '販售日常補給靈藥、地牢核心再生之鑰與地圖卷軸。',
+      icon: <Package size={20} />,
+    },
+    blackmarket: {
+      title: locale === 'en' ? 'Shady Black Market' : locale === 'ja' ? '裏路地の闇店' : '暗巷黑店',
+      desc: locale === 'en' ? 'Contraband deals & +35% drop fencing (at Fame cost).' : locale === 'ja' ? '禁制アイテムと+35%闇買取（名声消費あり）。' : '暗巷違禁特價秘寶與高價銷贓（附帶名聲代價）。',
+      icon: <EyeOff size={20} />,
+    },
   };
   const header = titles[kind];
 
@@ -356,10 +456,10 @@ export const TownFacilityScreen: React.FC<TownFacilityScreenProps> = ({
             </>
           )}
 
-          {/* 2. TOWN JOB BOARD */}
+          {/* 2. DAILY ROTATING TOWN NOTICE BOARD */}
           {kind === 'jobs' && (
-            <div className="facility-jobs-grid">
-              {JOBS.map((job) => (
+            <div className="facility-jobs-grid" data-testid="daily-notice-board">
+              {dailyNoticeJobs.map((job) => (
                 <button
                   key={job.id}
                   type="button"
@@ -803,11 +903,11 @@ export const TownFacilityScreen: React.FC<TownFacilityScreenProps> = ({
             </>
           )}
 
-          {/* 5. RPG GRID EQUIPMENT & POTIONS STORE */}
+          {/* 5. DYNAMIC RPG GRID EQUIPMENT & POTIONS STORE */}
           {kind === 'equip' && (
             <>
               <div className="rpg-shop-grid" data-testid="equip-grid-store">
-                {EQUIP_ITEMS.map((item) => {
+                {dynamicEquips.map(({ item, price, deltaPct }) => {
                   const owned = !item.isPotion && save.ownedItems.includes(item.id);
                   const active = selectedEquipId === item.id;
                   return (
@@ -820,7 +920,15 @@ export const TownFacilityScreen: React.FC<TownFacilityScreenProps> = ({
                       title={item.name[locale]}
                     >
                       <ItemIcon id={item.id} size={24} />
-                      <span className="slot-price">{item.cost}G</span>
+                      <span className="slot-price">{price}G</span>
+                      <span
+                        className="slot-qty"
+                        style={{
+                          color: deltaPct < 0 ? '#6ee7b7' : deltaPct > 0 ? '#fda4af' : '#e2e8f0',
+                        }}
+                      >
+                        {deltaPct < 0 ? `▼${deltaPct}%` : deltaPct > 0 ? `▲+${deltaPct}%` : '0%'}
+                      </span>
                       {owned && <span className="slot-eq-tag">✓</span>}
                     </button>
                   );
@@ -828,7 +936,8 @@ export const TownFacilityScreen: React.FC<TownFacilityScreenProps> = ({
               </div>
 
               {(() => {
-                const item = EQUIP_ITEMS.find((e) => e.id === selectedEquipId) || EQUIP_ITEMS[0];
+                const entry = dynamicEquips.find((e) => e.item.id === selectedEquipId) || dynamicEquips[0];
+                const { item, price, deltaPct } = entry;
                 const owned = !item.isPotion && save.ownedItems.includes(item.id);
                 return (
                   <div className="rpg-inspector-card" style={{ marginTop: '0.7rem' }}>
@@ -841,6 +950,10 @@ export const TownFacilityScreen: React.FC<TownFacilityScreenProps> = ({
                             {item.isPotion
                               ? `${t.statPotions}: ×${save.potions}`
                               : `ATK +${item.atkBonus} · DEF +${item.defBonus}`}
+                            {' · '}
+                            <span style={{ color: deltaPct < 0 ? '#6ee7b7' : deltaPct > 0 ? '#fda4af' : '#e2e8f0' }}>
+                              {deltaPct < 0 ? `▼ ${deltaPct}%` : deltaPct > 0 ? `▲ +${deltaPct}%` : '±0%'}
+                            </span>
                           </div>
                         </div>
                       </div>
@@ -848,15 +961,46 @@ export const TownFacilityScreen: React.FC<TownFacilityScreenProps> = ({
                         type="button"
                         className={owned ? 'btn-glass-sm' : 'btn-quest-accept'}
                         disabled={owned}
-                        onClick={() => onBuyEquip(item)}
+                        onClick={() => onBuyEquip(item, price)}
                       >
-                        <span>{owned ? t.equipOwned : `${t.equipBuy} (${item.cost}G)`}</span>
+                        <span>{owned ? t.equipOwned : `${t.equipBuy} (${price}G)`}</span>
                       </button>
                     </div>
                   </div>
                 );
               })()}
             </>
+          )}
+
+          {/* 6. v4 LANDMARKS (Cathedral, Library, Portal, Barracks, Fishing, Manor, General Store, Black Market) */}
+          {(kind === 'cathedral' ||
+            kind === 'library' ||
+            kind === 'portal' ||
+            kind === 'barracks' ||
+            kind === 'fishing' ||
+            kind === 'manor' ||
+            kind === 'general' ||
+            kind === 'blackmarket') && (
+            <TownLandmarkPanel
+              kind={kind}
+              t={t}
+              locale={locale}
+              save={save}
+              curfewBlocked={curfewBlocked}
+              onCathedralPray={onCathedralPray}
+              onCathedralDonate={onCathedralDonate}
+              onLibraryStudy={onLibraryStudy}
+              onPortalWarp={onPortalWarp}
+              onBarracksTrain={onBarracksTrain}
+              onBarracksBounty={onBarracksBounty}
+              onGoFishing={onGoFishing}
+              onBuyManor={onBuyManor}
+              onSetManorCrop={onSetManorCrop}
+              onChangeManorWorkers={onChangeManorWorkers}
+              onBuyGeneralItem={onBuyGeneralItem}
+              onBuyBlackMarketItem={onBuyBlackMarketItem}
+              onSellDrop={onSellDrop}
+            />
           )}
         </div>
       </div>

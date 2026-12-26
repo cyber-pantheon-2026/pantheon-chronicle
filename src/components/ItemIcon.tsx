@@ -12,6 +12,8 @@ interface ItemVisualMeta {
 const ITEM_VISUALS: Record<string, ItemVisualMeta> = {
   // Potions & Maps
   hp_potion: { src: './assets/icons/items/potion_hp.png', bg: 'rgba(244, 63, 94, 0.16)', border: '#fb7185', rarity: 'common' },
+  potion_elixir: { src: './assets/icons/items/potion_elixir.png', bg: 'rgba(167, 139, 250, 0.22)', border: '#a78bfa', rarity: 'epic' },
+  key_dungeon: { src: './assets/icons/items/key_dungeon.png', bg: 'rgba(251, 191, 36, 0.2)', border: '#fbbf24', rarity: 'rare' },
   country_map: { src: './assets/icons/items/scroll_region_map.png', bg: 'rgba(56, 189, 248, 0.18)', border: '#38bdf8', rarity: 'rare' },
   world_map: { src: './assets/icons/items/scroll_world_map.png', bg: 'rgba(251, 191, 36, 0.22)', border: '#fbbf24', rarity: 'legendary' },
   // Equipment

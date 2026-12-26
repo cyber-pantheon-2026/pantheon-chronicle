@@ -31,6 +31,7 @@ import {
   getTravelQuote,
   HOUSE_TIERS,
   JobDef,
+  MANOR_WORKER_DAILY_WAGE,
   MONSTER_DROPS,
   RecipeDef,
   SHOP_RENT_DEPOSIT,
@@ -55,6 +56,23 @@ import { CloudSaveModal } from './components/CloudSaveModal';
 import { VnDialogueBox } from './components/VnDialogueBox';
 
 const LOCALE_KEY = 'cp-chronicle-locale';
+
+function settleMorningManors(save: SaveState): { nextMaterials: Record<MaterialId, number>; wageCost: number; harvestSummary: string[] } {
+  const nextMaterials = { ...save.materials };
+  let wageCost = 0;
+  const harvestSummary: string[] = [];
+  for (const tw of TOWNS) {
+    const m = save.manorsByTown?.[tw.id];
+    if (m && m.owned && m.workers > 0) {
+      const wage = m.workers * MANOR_WORKER_DAILY_WAGE;
+      const qty = m.workers * 2;
+      wageCost += wage;
+      nextMaterials[m.crop] = (nextMaterials[m.crop] || 0) + qty;
+      harvestSummary.push(`${m.crop} +${qty}`);
+    }
+  }
+  return { nextMaterials, wageCost, harvestSummary };
+}
 
 function advanceTime(save: SaveState): { day: number; timeOfDay: SaveState['timeOfDay']; passiveGold: number } {
   const idx = TIME_ORDER.indexOf(save.timeOfDay);
@@ -200,26 +218,30 @@ export default function App() {
     });
   };
 
-  // Sleeping at owned home ALWAYS transitions to next day Morning!
+  // Sleeping at owned home ALWAYS transitions to next day Morning + settles Manor auto-harvest & wages!
   const handleSleepHome = () => {
     if (!save) return;
     const localTier = save.ownedHouses[save.town] || 1;
     const tierDef = HOUSE_TIERS.find((h) => h.tier === localTier) || HOUSE_TIERS[0];
-    const passiveGold =
-      save.shop.opened && !save.shop.closed ? save.shop.staffCount * 45 * save.shop.branches : 0;
+    const { passiveGold } = advanceTime({ ...save, timeOfDay: 'night' });
+    const { nextMaterials, wageCost, harvestSummary } = settleMorningManors(save);
 
     setSave({
       ...save,
       day: save.day + 1,
       timeOfDay: 'morning',
+      materials: nextMaterials,
       stats: {
         ...save.stats,
         stamina: save.stats.maxStamina,
         fatigue: Math.max(0, save.stats.fatigue - tierDef.sleepFatigueDrop),
         mood: Math.min(100, save.stats.mood + 18),
-        gold: save.stats.gold + passiveGold,
+        gold: Math.max(0, save.stats.gold + passiveGold - wageCost),
       },
     });
+    if (harvestSummary.length > 0) {
+      showToast(`🌾 清晨莊園自動收成入庫（薪資 -${wageCost}G）`);
+    }
     setTheater({
       title: tierDef.name[locale],
       subtitle: t.dayLabel.replace('{d}', String(save.day + 1)),
@@ -833,9 +855,10 @@ export default function App() {
     showToast(locale === 'en' ? '4-Nation World Map Purchased!' : locale === 'ja' ? '四国世界地図を入手！' : '已購得四國世界大地圖！');
   };
 
-  const handleBuyEquip = (item: EquipItemDef) => {
+  const handleBuyEquip = (item: EquipItemDef, dynamicPrice: number) => {
     if (!save) return;
-    if (save.stats.gold < item.cost) {
+    const finalPrice = dynamicPrice ?? item.cost;
+    if (save.stats.gold < finalPrice) {
       showToast(t.notEnoughGold);
       return;
     }
@@ -843,7 +866,7 @@ export default function App() {
       setSave({
         ...save,
         potions: save.potions + 1,
-        stats: { ...save.stats, gold: save.stats.gold - item.cost },
+        stats: { ...save.stats, gold: save.stats.gold - finalPrice },
       });
     } else if (!save.ownedItems.includes(item.id)) {
       const nextEquipped = { ...save.equipped };
@@ -854,7 +877,7 @@ export default function App() {
         ...save,
         ownedItems: [...save.ownedItems, item.id],
         equipped: nextEquipped,
-        stats: { ...save.stats, gold: save.stats.gold - item.cost },
+        stats: { ...save.stats, gold: save.stats.gold - finalPrice },
       });
       showToast(`${item.name[locale]}!`);
     }
@@ -942,10 +965,15 @@ export default function App() {
       : 0;
     const destShop = save.shopsByTown?.[dest] || createEmptyShop();
 
+    const nextVisited = save.visitedTowns?.includes(dest)
+      ? save.visitedTowns
+      : [...(save.visitedTowns || [save.town]), dest];
+
     setSave({
       ...save,
       town: dest,
       shop: destShop,
+      visitedTowns: nextVisited,
       day: save.day + fare.days,
       timeOfDay: 'morning',
       location: 'town_map',
@@ -1109,12 +1137,295 @@ export default function App() {
     }
   };
 
+  // ── v4 Landmark Handlers (Cathedral, Library, Portal, Barracks, Fishing, Manor, General, Black Market) ──
+
+  const handleCathedralPray = () => {
+    if (!save || isCurfewBlocked(save)) {
+      showToast(t.tooTired);
+      return;
+    }
+    const { day, timeOfDay, passiveGold } = advanceTime(save);
+    setSave({
+      ...save,
+      day,
+      timeOfDay,
+      dailyBlessingDay: day,
+      stats: {
+        ...save.stats,
+        gold: save.stats.gold + passiveGold,
+        mood: Math.min(100, save.stats.mood + 22),
+        fatigue: Math.max(0, save.stats.fatigue - 18),
+      },
+    });
+    showToast(locale === 'en' ? 'Blessed! +8 ATK / +6 DEF today!' : locale === 'ja' ? '祝福獲得！本日 ATK+8 / DEF+6！' : '獲得星輝戰鬥祝福（今日 ATK+8 / DEF+6）！');
+  };
+
+  const handleCathedralDonate = () => {
+    if (!save) return;
+    if (save.stats.gold < 80) {
+      showToast(t.notEnoughGold);
+      return;
+    }
+    setSave({
+      ...save,
+      stats: { ...save.stats, gold: save.stats.gold - 80, fame: save.stats.fame + 14, mood: Math.min(100, save.stats.mood + 8) },
+    });
+    showToast(`${t.statFame} +14`);
+  };
+
+  const handleLibraryStudy = () => {
+    if (!save || isCurfewBlocked(save)) {
+      showToast(t.tooTired);
+      return;
+    }
+    if (save.stats.gold < 30) {
+      showToast(t.notEnoughGold);
+      return;
+    }
+    const { day, timeOfDay, passiveGold } = advanceTime(save);
+    setSave({
+      ...save,
+      day,
+      timeOfDay,
+      stats: {
+        ...save.stats,
+        gold: save.stats.gold - 30 + passiveGold,
+        magic: save.stats.magic + 10,
+        charm: save.stats.charm + 6,
+        fame: save.stats.fame + 4,
+        fatigue: Math.min(100, save.stats.fatigue + 12),
+      },
+    });
+    showToast(`${t.statMagic} +10 · ${t.statCharm} +6`);
+  };
+
+  const handlePortalWarp = (dest: TownId) => {
+    if (!save) return;
+    if (save.stats.gold < 75) {
+      showToast(t.notEnoughGold);
+      return;
+    }
+    const destShop = save.shopsByTown?.[dest] || createEmptyShop();
+    setSave({
+      ...save,
+      town: dest,
+      shop: destShop,
+      location: 'town_map',
+      stats: { ...save.stats, gold: save.stats.gold - 75 },
+    });
+    setScreen('town_map');
+    showToast(`🌀 ${t.townNames[dest]}`);
+  };
+
+  const handleBarracksTrain = () => {
+    if (!save || isCurfewBlocked(save)) {
+      showToast(t.tooTired);
+      return;
+    }
+    const { day, timeOfDay, passiveGold } = advanceTime(save);
+    setSave({
+      ...save,
+      day,
+      timeOfDay,
+      stats: {
+        ...save.stats,
+        gold: save.stats.gold + passiveGold,
+        atk: save.stats.atk + 4,
+        def: save.stats.def + 3,
+        maxStamina: save.stats.maxStamina + 5,
+        fatigue: Math.min(100, save.stats.fatigue + 20),
+      },
+    });
+    showToast('ATK +4 · DEF +3');
+  };
+
+  const handleBarracksBounty = () => {
+    if (!save || isCurfewBlocked(save)) {
+      showToast(t.tooTired);
+      return;
+    }
+    const { day, timeOfDay, passiveGold } = advanceTime(save);
+    setSave({
+      ...save,
+      day,
+      timeOfDay,
+      stats: {
+        ...save.stats,
+        gold: save.stats.gold + 210 + passiveGold,
+        fame: save.stats.fame + 14,
+        fatigue: Math.min(100, save.stats.fatigue + 26),
+      },
+    });
+    showToast('+210 G · +14 Fame');
+  };
+
+  const handleGoFishing = () => {
+    if (!save || isCurfewBlocked(save)) {
+      showToast(t.tooTired);
+      return;
+    }
+    const roll = Math.random();
+    const isRare = roll > 0.72;
+    const goldGain = isRare ? 145 : 75;
+    const { day, timeOfDay, passiveGold } = advanceTime(save);
+    setSave({
+      ...save,
+      day,
+      timeOfDay,
+      fishCatchCount: (save.fishCatchCount || 0) + 1,
+      materials: { ...save.materials, spices: save.materials.spices + (isRare ? 2 : 1) },
+      stats: {
+        ...save.stats,
+        gold: save.stats.gold + goldGain + passiveGold,
+        mood: Math.min(100, save.stats.mood + 8),
+        fatigue: Math.min(100, save.stats.fatigue + 10),
+      },
+    });
+    showToast(
+      isRare
+        ? locale === 'en' ? `Rare Deep-Sea Pearl! +${goldGain}G` : locale === 'ja' ? `深海真珠を釣り上げた！+${goldGain}G` : `釣獲深海珍珠與星光海魚！+${goldGain}G`
+        : locale === 'en' ? `Fresh Starlight Fish! +${goldGain}G` : locale === 'ja' ? `新鮮な星光魚を釣った！+${goldGain}G` : `釣獲新鮮星光海魚！+${goldGain}G`
+    );
+  };
+
+  const handleBuyManor = () => {
+    if (!save) return;
+    const townDef = TOWNS.find((tw) => tw.id === save.town) || TOWNS[0];
+    if (townDef.manorCost <= 0 || save.manorsByTown?.[save.town]?.owned) return;
+    if (save.stats.gold < townDef.manorCost) {
+      showToast(t.notEnoughGold);
+      return;
+    }
+    setSave({
+      ...save,
+      manorsByTown: {
+        ...save.manorsByTown,
+        [save.town]: { owned: true, crop: townDef.specialty, workers: 1 },
+      },
+      stats: { ...save.stats, gold: save.stats.gold - townDef.manorCost, fame: save.stats.fame + 16 },
+    });
+    showToast(locale === 'en' ? 'Suburban Manor Purchased!' : locale === 'ja' ? '郊外荘園を購入しました！' : '已買下鎮郊莊園農地！');
+  };
+
+  const handleSetManorCrop = (crop: MaterialId) => {
+    if (!save || !save.manorsByTown?.[save.town]?.owned) return;
+    setSave({
+      ...save,
+      manorsByTown: {
+        ...save.manorsByTown,
+        [save.town]: { ...save.manorsByTown[save.town]!, crop },
+      },
+    });
+  };
+
+  const handleChangeManorWorkers = (delta: number) => {
+    if (!save || !save.manorsByTown?.[save.town]?.owned) return;
+    const curr = save.manorsByTown[save.town]!;
+    const nextW = Math.max(0, Math.min(6, curr.workers + delta));
+    setSave({
+      ...save,
+      manorsByTown: {
+        ...save.manorsByTown,
+        [save.town]: { ...curr, workers: nextW },
+      },
+    });
+  };
+
+  const handleBuyGeneralItem = (
+    itemId: 'hp_potion' | 'potion_elixir' | 'key_dungeon' | 'country_map' | 'world_map',
+    price: number
+  ) => {
+    if (!save) return;
+    if (save.stats.gold < price) {
+      showToast(t.notEnoughGold);
+      return;
+    }
+    if (itemId === 'hp_potion') {
+      setSave({ ...save, potions: save.potions + 1, stats: { ...save.stats, gold: save.stats.gold - price } });
+      showToast(`${t.statPotions} +1`);
+    } else if (itemId === 'potion_elixir') {
+      setSave({
+        ...save,
+        potions: save.potions + 2,
+        stats: { ...save.stats, gold: save.stats.gold - price, mood: Math.min(100, save.stats.mood + 8) },
+      });
+      showToast(`${t.statPotions} +2`);
+    } else if (itemId === 'key_dungeon') {
+      const resetLocal = (save.townDungeons[save.town] || []).map((d) => ({ ...d, cooldownUntilDay: 0 }));
+      setSave({
+        ...save,
+        townDungeons: { ...save.townDungeons, [save.town]: resetLocal },
+        stats: { ...save.stats, gold: save.stats.gold - price },
+      });
+      showToast(locale === 'en' ? 'Local Dungeon Cooldowns Reset!' : locale === 'ja' ? '地元ダンジョンのクールダウン解除！' : '已解除本城鎮所有地牢 5 天冷卻！');
+    } else if (itemId === 'country_map') {
+      handleBuyCountryMap();
+    } else if (itemId === 'world_map') {
+      handleBuyWorldMap();
+    }
+  };
+
+  const handleBuyBlackMarketItem = (
+    itemId: 'potion_elixir' | 'key_dungeon' | 'shadow_blade' | 'world_map',
+    price: number
+  ) => {
+    if (!save) return;
+    if (save.stats.gold < price) {
+      showToast(t.notEnoughGold);
+      return;
+    }
+    if (itemId === 'potion_elixir') {
+      setSave({
+        ...save,
+        potions: save.potions + 3,
+        stats: { ...save.stats, gold: save.stats.gold - price, fame: Math.max(0, save.stats.fame - 2) },
+      });
+      showToast(`${t.statPotions} +3 (Fame -2)`);
+    } else if (itemId === 'key_dungeon') {
+      const resetLocal = (save.townDungeons[save.town] || []).map((d) => ({ ...d, cooldownUntilDay: 0 }));
+      setSave({
+        ...save,
+        townDungeons: { ...save.townDungeons, [save.town]: resetLocal },
+        stats: { ...save.stats, gold: save.stats.gold - price, fame: Math.max(0, save.stats.fame - 2) },
+      });
+      showToast('Dungeon Cooldowns Reset! (Fame -2)');
+    } else if (itemId === 'shadow_blade') {
+      setSave({
+        ...save,
+        stats: {
+          ...save.stats,
+          gold: save.stats.gold - price,
+          atk: save.stats.atk + 6,
+          magic: save.stats.magic + 4,
+          fame: Math.max(0, save.stats.fame - 4),
+        },
+      });
+      showToast('ATK +6 · Magic +4 (Fame -4)');
+    } else if (itemId === 'world_map') {
+      setSave({
+        ...save,
+        hasCountryMap: true,
+        hasWorldMap: true,
+        stats: { ...save.stats, gold: save.stats.gold - price, fame: Math.max(0, save.stats.fame - 5) },
+      });
+      showToast('World Map Acquired via Black Market! (Fame -5)');
+    }
+  };
+
   const facilityMap: Partial<Record<ScreenMode, FacilityKind>> = {
     facility_guild: 'guild',
     facility_jobs: 'jobs',
     facility_shop: 'shop',
     facility_market: 'market',
     facility_equip: 'equip',
+    facility_cathedral: 'cathedral',
+    facility_library: 'library',
+    facility_portal: 'portal',
+    facility_barracks: 'barracks',
+    facility_fishing: 'fishing',
+    facility_manor: 'manor',
+    facility_general: 'general',
+    facility_blackmarket: 'blackmarket',
   };
   const activeFacility = facilityMap[screen] || null;
 
@@ -1274,7 +1585,17 @@ export default function App() {
             locale={locale}
             save={save}
             hopKey={standeeHopKey}
-            onTapStandee={() => handleTapStandee(activeFacility)}
+            onTapStandee={() =>
+              handleTapStandee(
+                activeFacility === 'guild' ||
+                  activeFacility === 'jobs' ||
+                  activeFacility === 'shop' ||
+                  activeFacility === 'market' ||
+                  activeFacility === 'equip'
+                  ? activeFacility
+                  : 'town_map'
+              )
+            }
             onOpenInventory={() => setInventoryOpen(true)}
             toast={toast}
             onBackToMap={() => setScreen('town_map')}
@@ -1295,6 +1616,18 @@ export default function App() {
             onBuyCountryMap={handleBuyCountryMap}
             onBuyWorldMap={handleBuyWorldMap}
             onBuyEquip={handleBuyEquip}
+            onCathedralPray={handleCathedralPray}
+            onCathedralDonate={handleCathedralDonate}
+            onLibraryStudy={handleLibraryStudy}
+            onPortalWarp={handlePortalWarp}
+            onBarracksTrain={handleBarracksTrain}
+            onBarracksBounty={handleBarracksBounty}
+            onGoFishing={handleGoFishing}
+            onBuyManor={handleBuyManor}
+            onSetManorCrop={handleSetManorCrop}
+            onChangeManorWorkers={handleChangeManorWorkers}
+            onBuyGeneralItem={handleBuyGeneralItem}
+            onBuyBlackMarketItem={handleBuyBlackMarketItem}
           />
         )}
 

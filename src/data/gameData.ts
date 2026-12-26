@@ -155,6 +155,7 @@ export interface TownDef {
   id: TownId;
   country: CountryId;
   isStarter: boolean;
+  isCoastal: boolean;
   scale: 'small' | 'city';
   maxBranches: number;
   sellsCountryMap: boolean;
@@ -163,6 +164,7 @@ export interface TownDef {
   innCost: number;
   shopRentDaily: number;
   shopLandCost: number;
+  manorCost: number;
   worldX: number; // % on world_map.webp
   worldY: number; // % on world_map.webp
   bg: string;
@@ -180,6 +182,7 @@ export const TOWNS: TownDef[] = [
     id: 'elven',
     country: 'aurora',
     isStarter: true,
+    isCoastal: false,
     scale: 'small',
     maxBranches: 1,
     sellsCountryMap: false,
@@ -188,6 +191,7 @@ export const TOWNS: TownDef[] = [
     innCost: 38,
     shopRentDaily: 24,
     shopLandCost: 920,
+    manorCost: 1200,
     worldX: 74,
     worldY: 22,
     bg: './assets/backgrounds/elven.webp',
@@ -203,6 +207,7 @@ export const TOWNS: TownDef[] = [
     id: 'dwarven',
     country: 'aurora',
     isStarter: true,
+    isCoastal: false,
     scale: 'small',
     maxBranches: 1,
     sellsCountryMap: false,
@@ -211,6 +216,7 @@ export const TOWNS: TownDef[] = [
     innCost: 42,
     shopRentDaily: 28,
     shopLandCost: 980,
+    manorCost: 1350,
     worldX: 64,
     worldY: 32,
     bg: './assets/backgrounds/dwarven.webp',
@@ -226,6 +232,7 @@ export const TOWNS: TownDef[] = [
     id: 'beastkin',
     country: 'aurora',
     isStarter: true,
+    isCoastal: true,
     scale: 'small',
     maxBranches: 1,
     sellsCountryMap: false,
@@ -234,6 +241,7 @@ export const TOWNS: TownDef[] = [
     innCost: 44,
     shopRentDaily: 28,
     shopLandCost: 1020,
+    manorCost: 1400,
     worldX: 83,
     worldY: 38,
     bg: './assets/backgrounds/beastkin.webp',
@@ -249,6 +257,7 @@ export const TOWNS: TownDef[] = [
     id: 'meadow',
     country: 'ember',
     isStarter: false,
+    isCoastal: false,
     scale: 'small',
     maxBranches: 2,
     sellsCountryMap: false,
@@ -257,6 +266,7 @@ export const TOWNS: TownDef[] = [
     innCost: 52,
     shopRentDaily: 34,
     shopLandCost: 1180,
+    manorCost: 1550,
     worldX: 28,
     worldY: 26,
     bg: './assets/backgrounds/map_meadow_town.webp',
@@ -272,6 +282,7 @@ export const TOWNS: TownDef[] = [
     id: 'frost',
     country: 'azure',
     isStarter: false,
+    isCoastal: true,
     scale: 'small',
     maxBranches: 2,
     sellsCountryMap: false,
@@ -280,6 +291,7 @@ export const TOWNS: TownDef[] = [
     innCost: 60,
     shopRentDaily: 40,
     shopLandCost: 1380,
+    manorCost: 1680,
     worldX: 25,
     worldY: 74,
     bg: './assets/backgrounds/map_border_town.webp',
@@ -295,6 +307,7 @@ export const TOWNS: TownDef[] = [
     id: 'imperial',
     country: 'abyss',
     isStarter: false,
+    isCoastal: false,
     scale: 'city',
     maxBranches: 5,
     sellsCountryMap: true,
@@ -303,6 +316,7 @@ export const TOWNS: TownDef[] = [
     innCost: 85,
     shopRentDaily: 60,
     shopLandCost: 2200,
+    manorCost: 0,
     worldX: 74,
     worldY: 75,
     bg: './assets/backgrounds/dwarven.webp',
@@ -777,7 +791,7 @@ export function generateGuildCandidates(seed = Date.now()): PartyMember[] {
   return list;
 }
 
-export function getEffectiveCombatStats(save: SaveState): { totalAtk: number; totalDef: number; gearAtk: number; gearDef: number } {
+export function getEffectiveCombatStats(save: SaveState): { totalAtk: number; totalDef: number; gearAtk: number; gearDef: number; blessed: boolean } {
   const equippedIds = [save.equipped.weapon, save.equipped.armor, save.equipped.accessory].filter(Boolean) as string[];
   let gearAtk = 0;
   let gearDef = 0;
@@ -788,12 +802,251 @@ export function getEffectiveCombatStats(save: SaveState): { totalAtk: number; to
       gearDef += item.defBonus;
     }
   }
+  const blessed = save.dailyBlessingDay === save.day;
   return {
-    totalAtk: save.stats.atk + gearAtk,
-    totalDef: save.stats.def + gearDef,
+    totalAtk: save.stats.atk + gearAtk + (blessed ? 8 : 0),
+    totalDef: save.stats.def + gearDef + (blessed ? 6 : 0),
     gearAtk,
     gearDef,
+    blessed,
   };
+}
+
+// ── v4 Dynamic Town Economy, Rotating Notice Board (20 Entries) & Manor Helpers ──
+
+export const MANOR_WORKER_DAILY_WAGE = 26;
+
+function detHash(seedStr: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < seedStr.length; i++) {
+    h ^= seedStr.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return Math.abs(h >>> 0);
+}
+
+export interface DynamicEquipListing {
+  item: EquipItemDef;
+  price: number;
+  deltaPct: number; // e.g. -12 or +14
+}
+
+export function getTownEquipInventory(day: number, townId: TownId): DynamicEquipListing[] {
+  const town = TOWNS.find((tw) => tw.id === townId) || TOWNS[0];
+  const isCity = town.scale === 'city';
+  // Small towns carry starter potions + tier-1/2 gear + 1 rotating mid-tier special; Grand City carries ALL + high-tier gear
+  const pool = isCity
+    ? EQUIP_ITEMS
+    : EQUIP_ITEMS.filter((it, idx) => {
+        if (it.isPotion || it.cost <= 260) return true;
+        // 1 daily rotating higher-tier item in small towns
+        const pick = detHash(`rot-${day}-${townId}`) % 3;
+        return idx === 3 + pick;
+      });
+
+  return pool.map((item) => {
+    const roll = detHash(`eq-${day}-${townId}-${item.id}`) % 36; // 0..35 -> -15% .. +20%
+    const deltaPct = roll - 15;
+    const price = Math.max(15, Math.round(item.cost * (1 + deltaPct / 100)));
+    return { item, price, deltaPct };
+  });
+}
+
+export interface NoticeJobPoolEntry extends JobDef {
+  scope: 'any' | 'small' | 'city' | 'coastal' | 'aurora' | 'ember' | 'azure' | 'abyss';
+}
+
+const NOTICE_BOARD_POOL: NoticeJobPoolEntry[] = [
+  ...JOBS.map((j) => ({ ...j, scope: 'any' as const })),
+  {
+    id: 'meadow_harvest',
+    scope: 'aurora',
+    gold: 78,
+    fatigue: 15,
+    statKey: 'stamina',
+    statGain: 7,
+    name: { 'zh-TW': '晨曦麥田農忙協助', en: 'Aurora Wheat Harvest', ja: '暁の麦畑・農作業手伝い' },
+    lines: {
+      'zh-TW': ['在金黃麥浪間幫忙捆束新收的星穗小麥…', '農莊主人開心送上工資與剛烤好的麵包！'],
+      en: ['Bundling golden wheat sheaves across sunny fields…', 'The farmer pays generously with warm bread!'],
+      ja: ['黄金色の麦畑で収穫した星穂を束ねる手伝い…', '農場主から報酬と焼きたてパンをもらった！'],
+    },
+  },
+  {
+    id: 'elven_lanterns',
+    scope: 'small',
+    gold: 72,
+    fatigue: 12,
+    statKey: 'charm',
+    statGain: 8,
+    name: { 'zh-TW': '鎮民慶典星燈佈置', en: 'Town Festival Lanterns', ja: '町の祭り・星灯り設営' },
+    lines: {
+      'zh-TW': ['沿著小鎮木橋掛上發光的星塵燈籠…', '整條街道亮起夢幻光芒，鎮民紛紛喝采！'],
+      en: ['Hanging starlight lanterns along the town bridge…', 'Townsfolk cheer as the evening plaza glows!'],
+      ja: ['町の木橋に星屑ランタンを飾り付け…', '夕暮れの広場が幻想的に輝いて大好評！'],
+    },
+  },
+  {
+    id: 'harbor_fish_sort',
+    scope: 'coastal',
+    gold: 98,
+    fatigue: 18,
+    statKey: 'stamina',
+    statGain: 8,
+    name: { 'zh-TW': '漁港清晨鮮魚理貨', en: 'Dawn Harbor Fish Sorting', ja: '漁港の朝市・鮮魚仕分け' },
+    lines: {
+      'zh-TW': ['趁著漁船剛靠岸，幫忙分裝冰鎮星光海魚…', '漁師船長豪爽發放高額清晨津貼！'],
+      en: ['Sorting gleaming star-fish fresh off dawn trawlers…', 'The harbor captain hands out a hefty dawn bonus!'],
+      ja: ['朝帰りの漁船から星光魚をテキパキ仕分け…', '漁師船長から弾んだ朝市手当をもらった！'],
+    },
+  },
+  {
+    id: 'lighthouse_watch',
+    scope: 'coastal',
+    gold: 92,
+    fatigue: 15,
+    statKey: 'magic',
+    statGain: 8,
+    name: { 'zh-TW': '海灣燈塔魔導補給', en: 'Cove Lighthouse Mana Refill', ja: '入り江灯台の魔力補給' },
+    lines: {
+      'zh-TW': ['攀上螺旋階梯替海港燈塔注入穩定星光魔力…', '遠方商船平安入港，港務官大力致謝！'],
+      en: ['Channeling steady starlight mana into the coastal beacon…', 'Merchant ships dock safely under your bright light!'],
+      ja: ['灯台の魔導炉へ安定した星光魔力を注ぎ込む…', '商船が無事入港し港務官から感謝された！'],
+    },
+  },
+  {
+    id: 'forge_bellows',
+    scope: 'ember',
+    gold: 112,
+    fatigue: 22,
+    statKey: 'stamina',
+    statGain: 9,
+    name: { 'zh-TW': '赤鐵熔爐鼓風助鍛', en: 'Ember Forge Bellows Shift', ja: '赤鉄溶炉のふいご補助' },
+    lines: {
+      'zh-TW': ['配合鐵匠師傅節奏穩定鼓動大型熔爐…', '打出一批上等星紋鋼錠，工資格外豐厚！'],
+      en: ['Pumping the great forge bellows in rhythm with master smiths…', 'Forged pristine star-steel ingots for rich pay!'],
+      ja: ['鍛冶職人のリズムに合わせて大溶炉へ送風…', '極上の星紋鋼が打てて高額報酬を獲得！'],
+    },
+  },
+  {
+    id: 'frontier_scout',
+    scope: 'ember',
+    gold: 118,
+    fatigue: 20,
+    statKey: 'fame',
+    statGain: 9,
+    name: { 'zh-TW': '西北邊境峽道偵察', en: 'NW Frontier Canyon Scout', ja: '北西辺境の峡谷偵察' },
+    lines: {
+      'zh-TW': ['騎乘快馬巡查邊境商道並標記盜賊出沒點…', '情報讓商隊避開伏擊，獲得公會嘉獎！'],
+      en: ['Scouting canyon trade passes to spot bandit camps…', 'Your intel saves a merchant convoy and wins acclaim!'],
+      ja: ['辺境街道を偵察して盗賊の潜伏地点を報告…', '商隊の危機を未然に防いでギルドから表彰！'],
+    },
+  },
+  {
+    id: 'smuggler_escort',
+    scope: 'azure',
+    gold: 138,
+    fatigue: 22,
+    statKey: 'charm',
+    statGain: 9,
+    name: { 'zh-TW': '異國特產密運交涉', en: 'Exotic Cargo Trade Negotiation', ja: '異国特産品の海上商談' },
+    lines: {
+      'zh-TW': ['在迷霧碼頭與海商代表斡旋稀有香料關稅…', '漂亮談成大單，抽成獎金瞬間入袋！'],
+      en: ['Brokering rare spice tariffs at the misty harbor pier…', 'Closed a lucrative deal with a generous commission!'],
+      ja: ['霧の桟橋で海商と希少スパイスの取引を仲介…', '見事な商談成立で高額マージンを獲得！'],
+    },
+  },
+  {
+    id: 'cathedral_volunteer',
+    scope: 'city',
+    gold: 105,
+    fatigue: 14,
+    statKey: 'fame',
+    statGain: 12,
+    name: { 'zh-TW': '星輝大教堂義工佈施', en: 'Grand Cathedral Charity Aid', ja: '星輝大聖堂の奉仕活動' },
+    lines: {
+      'zh-TW': ['協助大教堂修女分發暖湯與星光祝福書籤…', '王都民眾口耳相傳，名聲大幅提升！'],
+      en: ['Assisting cathedral sisters with warm soup and blessings…', 'Your kindness spreads quickly across the capital!'],
+      ja: ['大聖堂で温かいスープと星光の栞を配布…', '王都中に善行が広まり名声が大きく上昇！'],
+    },
+  },
+  {
+    id: 'library_scribe',
+    scope: 'city',
+    gold: 122,
+    fatigue: 15,
+    statKey: 'magic',
+    statGain: 11,
+    name: { 'zh-TW': '王立圖書館古卷抄錄', en: 'Royal Library Tome Scribing', ja: '王立図書館の古文書筆写' },
+    lines: {
+      'zh-TW': ['以星光墨水仔細繕寫殘破的古代魔導羊皮紙…', '順便領悟了精妙的魔力流動法門！'],
+      en: ['Transcribing fragile arcane scrolls with starlight ink…', 'Absorbed subtle mana theory while earning royal pay!'],
+      ja: ['星光インクで貴重な古代魔導書を丁寧に筆写…', '報酬とともに高度な魔力運用術も体得した！'],
+    },
+  },
+  {
+    id: 'barracks_supply',
+    scope: 'city',
+    gold: 145,
+    fatigue: 24,
+    statKey: 'stamina',
+    statGain: 11,
+    name: { 'zh-TW': '王城軍營緊急軍需補給', en: 'Imperial Barracks Urgent Supply', ja: '王城兵舎の緊急軍需輸送' },
+    lines: {
+      'zh-TW': ['協助騎士團清點攻城裝備與高階回復藥水…', '騎士團長豪氣撥發雙倍緊急軍餉！'],
+      en: ['Checking siege gear and high-grade potions for the knights…', 'The Knight Commander awards double hazard pay!'],
+      ja: ['騎士団の装備と回復薬を迅速に検品・搬入…', '騎士団長から特別緊急手当が支給された！'],
+    },
+  },
+  {
+    id: 'abyss_bounty',
+    scope: 'abyss',
+    gold: 195,
+    fatigue: 28,
+    statKey: 'fame',
+    statGain: 15,
+    name: { 'zh-TW': '緋紅帝國高危討伐懸賞', en: 'Crimson Empire High-Risk Bounty', ja: '緋紅帝国の高危険討伐懸賞' },
+    lines: {
+      'zh-TW': ['深入東南魔境邊緣驅逐徘徊的飛龍幼體…', '險象環生但帶回滿袋帝國金幣與赫赫威名！'],
+      en: ['Driving back rogue wyvern hatchlings on the SE border…', 'High danger, massive imperial gold and renown!'],
+      ja: ['南東魔境の境界で暴れる幼飛竜を撃退…', '危険な任務だったが莫大な帝国金貨と名声を獲得！'],
+    },
+  },
+  {
+    id: 'urgent_herb_order',
+    scope: 'any',
+    gold: 102,
+    fatigue: 18,
+    statKey: 'magic',
+    statGain: 8,
+    name: { 'zh-TW': '藥師公會緊急採購單', en: 'Apothecary Urgent Order', ja: '薬師ギルドの緊急調達依頼' },
+    lines: {
+      'zh-TW': ['趕在日落前替藥師公會收齊稀有星露花瓣…', '獲得額外急件加給獎金！'],
+      en: ['Gathering rare starlight petals before sunset…', 'Earned a rush-delivery bonus from the apothecary!'],
+      ja: ['日没前に希少な星露花弁を揃えて納品…', '緊急納品ボーナス付きの報酬を受け取った！'],
+    },
+  },
+];
+
+export function getDailyNoticeBoard(day: number, townId: TownId): JobDef[] {
+  const town = TOWNS.find((tw) => tw.id === townId) || TOWNS[0];
+  const country = COUNTRIES.find((c) => c.id === town.country) || COUNTRIES[0];
+  const eligible = NOTICE_BOARD_POOL.filter((entry) => {
+    if (entry.scope === 'any') return true;
+    if (entry.scope === 'small') return town.scale === 'small';
+    if (entry.scope === 'city') return town.scale === 'city';
+    if (entry.scope === 'coastal') return town.isCoastal;
+    return entry.scope === town.country;
+  });
+
+  // Deterministic shuffle per (day, townId) -> pick 4 distinct jobs scaled by country rewardMult
+  const ranked = [...eligible].sort(
+    (a, b) => detHash(`nb-${day}-${townId}-${a.id}`) - detHash(`nb-${day}-${townId}-${b.id}`)
+  );
+  return ranked.slice(0, 4).map((job) => ({
+    ...job,
+    gold: Math.round(job.gold * country.rewardMult),
+  }));
 }
 
 export function createInitialSave(playerName: string, apostle: ApostleId, town: TownId): SaveState {
@@ -843,6 +1096,10 @@ export function createInitialSave(playerName: string, apostle: ApostleId, town: 
     shop: emptyShop,
     shopsByTown: {},
     townDungeons: generateTownDungeons(2026),
+    visitedTowns: [town],
+    manorsByTown: {},
+    dailyBlessingDay: 0,
+    fishCatchCount: 0,
     unlockedCgs: [],
     dungeonsCleared: 0,
     clearedRanks: [],
