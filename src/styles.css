@@ -1949,11 +1949,11 @@ button:disabled {
   margin-bottom: -5vh;
 }
 
-/* Town Map: Visual Novel large knee-up standee shifted right (~4.2vw breathing margin) */
+/* Town Map: Visual Novel large knee-up standee shifted right (~8.5vw generous left margin) */
 .town-map-standee-wrap {
-  left: clamp(32px, 4.2vw, 72px);
+  left: clamp(64px, 8.5vw, 150px);
   bottom: -15vh;
-  width: clamp(270px, 28vw, 420px);
+  width: clamp(270px, 26vw, 400px);
   z-index: 14;
   pointer-events: none;
 }
@@ -1966,15 +1966,15 @@ button:disabled {
   object-fit: contain;
 }
 
-/* Facility & Outskirts: Shifted right & enlarged knee-up standee, clean clearance from right panel */
+/* Facility & Outskirts: Shifted right (~8.5vw left margin) & enlarged knee-up standee, clean clearance from 580px right panel */
 .facility-body-grid {
-  grid-template-columns: clamp(300px, 29vw, 430px) minmax(0, 1fr);
-  gap: 1.75rem;
+  grid-template-columns: clamp(340px, 34vw, 500px) minmax(0, 1fr);
+  gap: 1.5rem;
 }
 
 .facility-standee-col {
   position: relative;
-  padding-left: clamp(24px, 3.5vw, 56px);
+  padding-left: clamp(64px, 8.5vw, 150px);
   min-height: calc(100vh - 120px);
   align-items: flex-end;
   overflow: visible;
