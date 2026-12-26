@@ -1,35 +1,134 @@
-import React, { useState } from 'react';
-import { Backpack, Shield, Store, User, X } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { Backpack, Home, Shield, Store, X } from 'lucide-react';
 import { EquipSlot, Locale, MaterialId, SaveState } from '../types';
 import { Translations } from '../i18n';
-import { EQUIP_ITEMS, getEffectiveCombatStats, HOUSE_TIERS, MONSTER_DROPS, TOWNS } from '../data/gameData';
+import {
+  EQUIP_ITEMS,
+  HOUSE_TIERS,
+  MONSTER_DROPS,
+  TOWNS,
+  getEffectiveCombatStats,
+} from '../data/gameData';
+import { ItemIcon } from './ItemIcon';
 
 interface InventoryModalProps {
   t: Translations;
   locale: Locale;
   save: SaveState;
-  onEquipToggle: (itemId: string, slot: EquipSlot) => void;
+  onEquip: (itemId: string) => void;
+  onUnequip: (slot: EquipSlot) => void;
   onClose: () => void;
 }
 
-const SLOTS: EquipSlot[] = ['weapon', 'armor', 'accessory'];
-const MATERIALS: MaterialId[] = ['flour', 'coffee', 'berries', 'milk', 'spices'];
+interface BagSlotItem {
+  id: string;
+  kind: 'equip' | 'potion' | 'material' | 'drop' | 'map';
+  name: string;
+  qty: number;
+  detail: string;
+  slot?: EquipSlot;
+  isEquipped?: boolean;
+}
+
+const MATERIAL_IDS: MaterialId[] = ['flour', 'coffee', 'berries', 'milk', 'spices'];
 
 export const InventoryModal: React.FC<InventoryModalProps> = ({
   t,
   locale,
   save,
-  onEquipToggle,
+  onEquip,
+  onUnequip,
   onClose,
 }) => {
-  const [tab, setTab] = useState<'gear' | 'bag' | 'estate'>('gear');
+  const [tab, setTab] = useState<'grid' | 'estate'>('grid');
   const { totalAtk, totalDef, gearAtk, gearDef } = getEffectiveCombatStats(save);
 
   const slotLabel = (slot: EquipSlot) => {
     if (locale === 'en') return slot === 'weapon' ? 'Weapon' : slot === 'armor' ? 'Armor' : 'Accessory';
-    if (locale === 'ja') return slot === 'weapon' ? '武器' : slot === 'armor' ? '防具・布鎧' : '装飾品';
+    if (locale === 'ja') return slot === 'weapon' ? '武器' : slot === 'armor' ? '防具' : '装飾品';
     return slot === 'weapon' ? '武器' : slot === 'armor' ? '布甲防具' : '飾品';
   };
+
+  const bagItems = useMemo<BagSlotItem[]>(() => {
+    const list: BagSlotItem[] = [];
+    // Maps
+    if (save.hasCountryMap) {
+      list.push({
+        id: 'country_map',
+        kind: 'map',
+        name: locale === 'en' ? 'Country Map' : locale === 'ja' ? '国地図' : '國家區域地圖',
+        qty: 1,
+        detail: locale === 'en' ? 'Shows regional caravan routes.' : locale === 'ja' ? '国内の馬車ルートを表示。' : '顯示國內與邊境商隊路線。',
+      });
+    }
+    if (save.hasWorldMap) {
+      list.push({
+        id: 'world_map',
+        kind: 'map',
+        name: locale === 'en' ? '4-Nation World Map' : locale === 'ja' ? '四国世界地図' : '四國世界大地圖',
+        qty: 1,
+        detail: locale === 'en' ? 'Unlocks full interactive 4-nation world travel chart!' : locale === 'ja' ? '四国全体の世界地図移動を解放！' : '解鎖完整四象限四國視覺世界地圖旅行！',
+      });
+    }
+    // Potions
+    if (save.potions > 0) {
+      list.push({
+        id: 'hp_potion',
+        kind: 'potion',
+        name: t.statPotions,
+        qty: save.potions,
+        detail: locale === 'en' ? 'Restores 45% HP in dungeons (Press R).' : locale === 'ja' ? 'ダンジョンでHP45%回復（Rキー）。' : '於地下城按 R 鍵立刻恢復 45% 生命值。',
+      });
+    }
+    // Owned Equipment
+    EQUIP_ITEMS.filter((e) => !e.isPotion && save.ownedItems.includes(e.id)).forEach((eq) => {
+      const equipped = eq.slot ? save.equipped[eq.slot] === eq.id : false;
+      list.push({
+        id: eq.id,
+        kind: 'equip',
+        name: eq.name[locale],
+        qty: 1,
+        slot: eq.slot,
+        isEquipped: equipped,
+        detail: `ATK +${eq.atkBonus} · DEF +${eq.defBonus}`,
+      });
+    });
+    // Materials
+    MATERIAL_IDS.forEach((m) => {
+      const qty = save.materials[m] ?? 0;
+      if (qty > 0) {
+        list.push({
+          id: m,
+          kind: 'material',
+          name: t.materialNames[m],
+          qty,
+          detail: locale === 'en' ? 'Shop crafting ingredient.' : locale === 'ja' ? '店舗料理の原材料。' : '用於店鋪特色料理製作與販售。',
+        });
+      }
+    });
+    // Monster Drops
+    MONSTER_DROPS.forEach((d) => {
+      const qty = save.drops?.[d.id] ?? 0;
+      if (qty > 0) {
+        list.push({
+          id: d.id,
+          kind: 'drop',
+          name: d.name[locale],
+          qty,
+          detail: `${locale === 'en' ? 'Guild' : locale === 'ja' ? 'ギルド' : '公會'} ${d.guildPrice}G · ${
+            locale === 'en' ? 'Black Mkt' : locale === 'ja' ? '闇市' : '黑市'
+          } ${d.blackMarketPrice}G`,
+        });
+      }
+    });
+    return list;
+  }, [locale, save, t.materialNames, t.statPotions]);
+
+  const [selectedId, setSelectedId] = useState<string>(bagItems[0]?.id || '');
+  const selectedItem = bagItems.find((b) => b.id === selectedId) || bagItems[0] || null;
+  const paddedSlots = Math.max(16, Math.ceil(bagItems.length / 4) * 4);
+
+  const openedTownShops = TOWNS.filter((tw) => save.shopsByTown?.[tw.id]?.opened);
 
   return (
     <div className="modal-backdrop" data-testid="inventory-modal" onClick={onClose}>
@@ -39,10 +138,10 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
             <Backpack size={20} color="#e7c278" />
             <h2 className="modal-title">
               {locale === 'en'
-                ? 'Character, Gear & Inventory'
+                ? 'RPG Grid Inventory & Gear'
                 : locale === 'ja'
-                ? 'キャラクター・装備・バッグ'
-                : '角色詳情・裝備穿脫與背包'}
+                ? 'グリッドバッグ・装備詳情'
+                : 'RPG 網格背包・裝備穿脫'}
             </h2>
           </div>
           <button type="button" className="btn-icon-close" onClick={onClose} aria-label={t.close}>
@@ -53,21 +152,12 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
         <div className="quest-tabs">
           <button
             type="button"
-            className={`quest-tab-btn${tab === 'gear' ? ' active' : ''}`}
+            className={`quest-tab-btn${tab === 'grid' ? ' active' : ''}`}
             data-testid="inv-tab-gear"
-            onClick={() => setTab('gear')}
+            onClick={() => setTab('grid')}
           >
             <Shield size={14} />
-            <span>{locale === 'en' ? 'Character & Gear' : locale === 'ja' ? '能力と装備' : '角色數值與裝備'}</span>
-          </button>
-          <button
-            type="button"
-            className={`quest-tab-btn${tab === 'bag' ? ' active' : ''}`}
-            data-testid="inv-tab-bag"
-            onClick={() => setTab('bag')}
-          >
-            <Backpack size={14} />
-            <span>{locale === 'en' ? 'Materials & Drops' : locale === 'ja' ? '素材・ドロップ' : '道具與魔物掉落物'}</span>
+            <span>{locale === 'en' ? 'Grid Bag & Gear' : locale === 'ja' ? 'グリッドバッグ＆装備' : '網格背包與裝備穿脫'}</span>
           </button>
           <button
             type="button"
@@ -76,201 +166,164 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
             onClick={() => setTab('estate')}
           >
             <Store size={14} />
-            <span>{locale === 'en' ? 'Shop & Houses' : locale === 'ja' ? '店舗・所有住居' : '店鋪與房產總覽'}</span>
+            <span>{locale === 'en' ? 'Shops & Houses' : locale === 'ja' ? '各地店舗・住居' : '各地店鋪與房產總覽'}</span>
           </button>
         </div>
 
-        {tab === 'gear' && (
+        {tab === 'grid' ? (
           <div className="inv-grid">
-            <div className="inv-profile-box">
-              <div className="stat-card-head">
-                <img src={`./assets/portraits/${save.apostle}.webp`} alt="" className="stat-avatar" />
-                <div>
-                  <strong className="stat-player-name">{save.playerName}</strong>
-                  <span className="stat-sub">
-                    Lv.{save.stats.level} · {t.classNames[save.classId]} · EXP {save.stats.exp}/{save.stats.level * 50}
-                  </span>
-                </div>
+            {/* Left: Visual RPG Grid Slots */}
+            <div>
+              <div className="rpg-bag-grid" data-testid="rpg-bag-grid">
+                {Array.from({ length: paddedSlots }).map((_, idx) => {
+                  const it = bagItems[idx];
+                  if (!it) {
+                    return <div key={`empty-${idx}`} className="rpg-grid-slot is-empty" />;
+                  }
+                  const active = selectedItem?.id === it.id;
+                  return (
+                    <button
+                      key={it.id}
+                      type="button"
+                      data-testid={`bag-slot-${it.id}`}
+                      className={`rpg-grid-slot${active ? ' is-selected' : ''}${it.isEquipped ? ' is-equipped' : ''}`}
+                      onClick={() => setSelectedId(it.id)}
+                      title={it.name}
+                    >
+                      <ItemIcon id={it.id} size={24} />
+                      {it.qty > 1 && <span className="slot-qty">×{it.qty}</span>}
+                      {it.isEquipped && <span className="slot-eq-tag">E</span>}
+                    </button>
+                  );
+                })}
               </div>
-              <div className="stat-grid-pills">
-                <div className="stat-pill">
+
+              {/* Equipped Slots Strip */}
+              <div className="stack-list" style={{ marginTop: '0.75rem' }}>
+                {(['weapon', 'armor', 'accessory'] as EquipSlot[]).map((slot) => {
+                  const eqId = save.equipped[slot];
+                  const eqDef = EQUIP_ITEMS.find((e) => e.id === eqId);
+                  return (
+                    <div key={slot} className="recipe-row">
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                        {eqDef && <ItemIcon id={eqDef.id} size={16} />}
+                        <div>
+                          <strong>
+                            {slotLabel(slot)}: {eqDef ? eqDef.name[locale] : '—'}
+                          </strong>
+                          {eqDef && <span>ATK +{eqDef.atkBonus} · DEF +{eqDef.defBonus}</span>}
+                        </div>
+                      </div>
+                      {eqDef && (
+                        <button type="button" className="btn-glass-sm" onClick={() => onUnequip(slot)}>
+                          {locale === 'en' ? 'Unequip' : locale === 'ja' ? '外す' : '卸下'}
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Right: Selected Item Inspector + Hero Stats */}
+            <div className="stack-list">
+              <div className="rpg-inspector-card">
+                {selectedItem ? (
+                  <>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.7rem', marginBottom: '0.5rem' }}>
+                      <ItemIcon id={selectedItem.id} size={28} />
+                      <div>
+                        <strong style={{ fontSize: '1.02rem' }}>{selectedItem.name}</strong>
+                        <div className="panel-hint" style={{ margin: 0 }}>
+                          {locale === 'en' ? `Owned: ×${selectedItem.qty}` : locale === 'ja' ? `所持数：×${selectedItem.qty}` : `持有數量：×${selectedItem.qty}`}
+                        </div>
+                      </div>
+                    </div>
+                    <p style={{ fontSize: '0.86rem', color: 'var(--text-1)', margin: '0.35rem 0 0.7rem' }}>
+                      {selectedItem.detail}
+                    </p>
+                    {selectedItem.kind === 'equip' && selectedItem.slot && (
+                      <button
+                        type="button"
+                        className={selectedItem.isEquipped ? 'btn-glass-sm' : 'btn-quest-accept'}
+                        onClick={() =>
+                          selectedItem.isEquipped && selectedItem.slot
+                            ? onUnequip(selectedItem.slot)
+                            : onEquip(selectedItem.id)
+                        }
+                      >
+                        <span>
+                          {selectedItem.isEquipped
+                            ? locale === 'en'
+                              ? 'Unequip'
+                              : locale === 'ja'
+                              ? '装備解除'
+                              : '卸下裝備'
+                            : locale === 'en'
+                            ? 'Equip Gear'
+                            : locale === 'ja'
+                            ? '装備する'
+                            : '立即穿戴'}
+                        </span>
+                      </button>
+                    )}
+                  </>
+                ) : (
+                  <p className="panel-hint">{locale === 'en' ? 'Bag is empty.' : '背包空空的。'}</p>
+                )}
+              </div>
+
+              <div className="mini-stat-grid">
+                <div className="mini-stat">
                   <span>ATK</span>
-                  <strong>
+                  <strong className="mono">
                     {totalAtk} (+{gearAtk})
                   </strong>
                 </div>
-                <div className="stat-pill">
+                <div className="mini-stat">
                   <span>DEF</span>
-                  <strong>
+                  <strong className="mono">
                     {totalDef} (+{gearDef})
                   </strong>
                 </div>
-                <div className="stat-pill">
-                  <span>{t.statMagic}</span>
-                  <strong>{save.stats.magic}</strong>
-                </div>
-                <div className="stat-pill">
-                  <span>{t.statCharm}</span>
-                  <strong>{save.stats.charm}</strong>
-                </div>
-                <div className="stat-pill">
-                  <span>{t.statFame}</span>
-                  <strong>{save.stats.fame}</strong>
-                </div>
-                <div className="stat-pill gold">
+                <div className="mini-stat">
                   <span>{t.statGold}</span>
-                  <strong>{save.stats.gold} G</strong>
+                  <strong className="mono" style={{ color: '#fde68a' }}>
+                    {save.stats.gold} G
+                  </strong>
                 </div>
-              </div>
-
-              <div className="sub-section">
-                <strong style={{ fontSize: '0.86rem', color: '#f6e1ad' }}>
-                  {locale === 'en' ? 'Active Equipment Slots' : locale === 'ja' ? '現在の装備スロット' : '目前穿戴欄位'}
-                </strong>
-                <div className="recipe-list">
-                  {SLOTS.map((slot) => {
-                    const eqId = save.equipped[slot];
-                    const item = eqId ? EQUIP_ITEMS.find((e) => e.id === eqId) : null;
-                    return (
-                      <div key={slot} className="recipe-row">
-                        <div>
-                          <strong>
-                            {slotLabel(slot)}：{item ? item.name[locale] : locale === 'en' ? 'Empty' : locale === 'ja' ? '未装備' : '空'}
-                          </strong>
-                          {item && <span>ATK +{item.atkBonus} · DEF +{item.defBonus}</span>}
-                        </div>
-                        {item && (
-                          <button
-                            type="button"
-                            className="btn-glass-sm"
-                            onClick={() => onEquipToggle(item.id, slot)}
-                          >
-                            {locale === 'en' ? 'Unequip' : locale === 'ja' ? '外す' : '卸下'}
-                          </button>
-                        )}
-                      </div>
-                    );
-                  })}
+                <div className="mini-stat">
+                  <span>{t.statFame}</span>
+                  <strong className="mono">{save.stats.fame}</strong>
                 </div>
-              </div>
-            </div>
-
-            <div className="inv-owned-box">
-              <strong style={{ fontSize: '0.9rem', color: '#f6e1ad' }}>
-                {locale === 'en' ? 'Owned Gear (Tap to Equip/Swap)' : locale === 'ja' ? '所持装備（クリックで着脱）' : '已擁有裝備（點擊穿戴／替換）'}
-              </strong>
-              <div className="recipe-list">
-                {save.ownedItems.length === 0 ? (
-                  <p className="modal-hint">
-                    {locale === 'en'
-                      ? 'No gear purchased yet. Visit the Town Equipment Shop!'
-                      : locale === 'ja'
-                      ? 'まだ装備を所持していません。街の装備店で購入しましょう。'
-                      : '尚未購入裝備，請前往城鎮「裝備與藥水店」鍛造！'}
-                  </p>
-                ) : (
-                  save.ownedItems.map((id) => {
-                    const item = EQUIP_ITEMS.find((e) => e.id === id);
-                    if (!item || !item.slot) return null;
-                    const isEquipped = save.equipped[item.slot] === item.id;
-                    return (
-                      <div key={id} className="recipe-row">
-                        <div>
-                          <strong>
-                            {item.name[locale]} ({slotLabel(item.slot)})
-                          </strong>
-                          <span>
-                            ATK +{item.atkBonus} · DEF +{item.defBonus}
-                          </span>
-                        </div>
-                        <button
-                          type="button"
-                          className={isEquipped ? 'btn-glass-sm' : 'btn-gold-sm'}
-                          data-testid={`toggle-equip-${id}`}
-                          onClick={() => onEquipToggle(item.id, item.slot!)}
-                        >
-                          <span>
-                            {isEquipped
-                              ? locale === 'en' ? 'Equipped' : locale === 'ja' ? '装備中' : '卸下'
-                              : locale === 'en' ? 'Equip' : locale === 'ja' ? '装備する' : '穿戴'}
-                          </span>
-                        </button>
-                      </div>
-                    );
-                  })
-                )}
               </div>
             </div>
           </div>
-        )}
-
-        {tab === 'bag' && (
+        ) : (
           <div className="inv-grid">
             <div>
-              <strong style={{ fontSize: '0.88rem', color: '#f6e1ad' }}>
-                {locale === 'en' ? 'Consumables & Materials' : locale === 'ja' ? '消費アイテム・素材' : '消耗品與原物料'}
-              </strong>
-              <div className="recipe-list">
-                <div className="recipe-row">
-                  <strong>{t.statPotions}</strong>
-                  <span>×{save.potions}</span>
-                </div>
-                <div className="recipe-row">
-                  <strong>{locale === 'en' ? 'World Map' : locale === 'ja' ? '世界地図' : '世界大地圖'}</strong>
-                  <span>
-                    {save.hasWorldMap
-                      ? locale === 'en' ? 'Owned' : locale === 'ja' ? '所持済み' : '已擁有'
-                      : locale === 'en' ? 'Not Owned' : locale === 'ja' ? '未所持' : '尚未購買'}
-                  </span>
-                </div>
-                {MATERIALS.map((mat) => (
-                  <div key={mat} className="recipe-row">
-                    <strong>{t.materialNames[mat]}</strong>
-                    <span>×{save.materials[mat]}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div>
-              <strong style={{ fontSize: '0.88rem', color: '#f6e1ad' }}>
-                {locale === 'en' ? 'Monster Drops (Sell at Guild or Black Market)' : locale === 'ja' ? '魔物ドロップ（ギルド／闇市で売却可能）' : '魔物掉落物（可於公會或黑市變現）'}
-              </strong>
-              <div className="recipe-list">
-                {MONSTER_DROPS.map((d) => (
-                  <div key={d.id} className="recipe-row">
-                    <div>
-                      <strong>{d.name[locale]}</strong>
-                      <span>
-                        Guild {d.guildPrice}G / Black Market {d.blackMarketPrice}G
-                      </span>
-                    </div>
-                    <strong>×{save.drops[d.id] ?? 0}</strong>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {tab === 'estate' && (
-          <div className="inv-grid">
-            <div>
-              <strong style={{ fontSize: '0.88rem', color: '#f6e1ad' }}>
-                <User size={14} style={{ verticalAlign: 'middle', marginRight: 4 }} />
-                {locale === 'en' ? 'Owned Houses Across Towns' : locale === 'ja' ? '各地の所有住居' : '各城鎮名下房產'}
-              </strong>
-              <div className="recipe-list">
+              <h3 className="eyebrow-gold" style={{ marginBottom: '0.5rem' }}>
+                <Home size={14} style={{ verticalAlign: 'middle', marginRight: 4 }} />
+                {locale === 'en' ? 'Owned Houses Across 6 Towns' : locale === 'ja' ? '6都市の所有住居' : '六座城鎮所有房產'}
+              </h3>
+              <div className="stack-list">
                 {TOWNS.map((tw) => {
-                  const tier = save.ownedHouses[tw.id] ?? 0;
-                  const house = HOUSE_TIERS.find((h) => h.tier === tier);
+                  const tier = save.ownedHouses?.[tw.id] ?? 0;
+                  const def = HOUSE_TIERS.find((h) => h.tier === tier);
                   return (
                     <div key={tw.id} className="recipe-row">
                       <div>
                         <strong>{t.townNames[tw.id]}</strong>
-                        <span>{house ? house.perk[locale] : locale === 'en' ? 'No house owned' : locale === 'ja' ? '未所有' : '尚未購屋'}</span>
+                        <span>
+                          {def
+                            ? `Lv.${tier} ${def.name[locale]}`
+                            : locale === 'en'
+                            ? 'No house (Inn / Camp)'
+                            : locale === 'ja'
+                            ? '未所有（宿屋／野宿）'
+                            : '未購屋（住旅館／露宿）'}
+                        </span>
                       </div>
-                      <span>{house ? house.name[locale] : '—'}</span>
                     </div>
                   );
                 })}
@@ -278,23 +331,44 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
             </div>
 
             <div>
-              <strong style={{ fontSize: '0.88rem', color: '#f6e1ad' }}>
-                {locale === 'en' ? 'Shop Overview' : locale === 'ja' ? '店舗概要' : '店鋪經營概要'}
-              </strong>
-              <div className="recipe-list">
-                <div className="recipe-row">
-                  <strong>{save.shop.opened ? save.shop.name || t.shopTypeNames[save.shop.type] : '—'}</strong>
-                  <span>
-                    {save.shop.opened
-                      ? `${save.shop.branches} ${locale === 'en' ? 'Branches' : locale === 'ja' ? '店舗' : '間分店'} · ${save.shop.staffCount} ${t.shopStaffCount}`
-                      : locale === 'en' ? 'Not Opened' : locale === 'ja' ? '未開店' : '尚未開業'}
-                  </span>
+              <h3 className="eyebrow-gold" style={{ marginBottom: '0.5rem' }}>
+                <Store size={14} style={{ verticalAlign: 'middle', marginRight: 4 }} />
+                {locale === 'en' ? 'Localized Town Shops' : locale === 'ja' ? '各地の所有店舗' : '各地在地化店鋪總覽'}
+              </h3>
+              {openedTownShops.length === 0 ? (
+                <p className="panel-hint">
+                  {locale === 'en' ? 'No shop opened yet.' : locale === 'ja' ? 'まだ店舗を開業していません。' : '尚未於任何城鎮開設店鋪。'}
+                </p>
+              ) : (
+                <div className="stack-list">
+                  {openedTownShops.map((tw) => {
+                    const st = save.shopsByTown[tw.id]!;
+                    return (
+                      <div key={tw.id} className="recipe-row">
+                        <div>
+                          <strong>
+                            {t.townNames[tw.id]} · {st.name || t.shopTypeNames[st.type]}
+                          </strong>
+                          <span>
+                            {st.ownership === 'owned'
+                              ? locale === 'en'
+                                ? 'Owned Land (0 Rent)'
+                                : locale === 'ja'
+                                ? '土地所有（家賃0）'
+                                : '自有土地（免店租）'
+                              : locale === 'en'
+                              ? `Rented (${tw.shopRentDaily}G/day)`
+                              : locale === 'ja'
+                              ? `賃貸（${tw.shopRentDaily}G/日）`
+                              : `租賃店面（${tw.shopRentDaily}G/天）`}{' '}
+                            · {st.branches}/{tw.maxBranches} · Staff {st.staffCount}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
-                <div className="recipe-row">
-                  <strong>{locale === 'en' ? 'Merchants Guild' : locale === 'ja' ? '商業ギルド' : '商業公會會員'}</strong>
-                  <span>{save.shop.joinedMerchantGuild ? '✓' : '—'}</span>
-                </div>
-              </div>
+              )}
             </div>
           </div>
         )}

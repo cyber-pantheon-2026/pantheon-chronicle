@@ -2,6 +2,7 @@ import {
   ApostleId,
   CgId,
   ClassId,
+  CountryId,
   DropId,
   DungeonRank,
   EquipSlot,
@@ -9,7 +10,9 @@ import {
   MaterialId,
   PartyMember,
   SaveState,
+  ShopState,
   ShopType,
+  TownDungeonInstance,
   TownId,
 } from '../types';
 
@@ -99,77 +102,312 @@ export const APOSTLES: ApostleDef[] = [
   },
 ];
 
+export interface CountryDef {
+  id: CountryId;
+  quadrant: 'NE' | 'NW' | 'SW' | 'SE';
+  dangerLevel: 1 | 2 | 3 | 4;
+  ambushChance: number;
+  rewardMult: number;
+  name: Record<Locale, string>;
+  subtitle: Record<Locale, string>;
+}
+
+export const COUNTRIES: CountryDef[] = [
+  {
+    id: 'aurora',
+    quadrant: 'NE',
+    dangerLevel: 1,
+    ambushChance: 0.12,
+    rewardMult: 1.0,
+    name: { 'zh-TW': '晨曦和平聯邦（東北）', en: 'Aurora Peaceful Realm (NE)', ja: '暁の平和連邦（北東）' },
+    subtitle: { 'zh-TW': '起始和平國度・治安良好・新手三小鎮', en: 'Peaceful starter realm · safe roads & 3 starter towns', ja: '始まりの平和な国・治安良好な3つの初期町' },
+  },
+  {
+    id: 'ember',
+    quadrant: 'NW',
+    dangerLevel: 2,
+    ambushChance: 0.24,
+    rewardMult: 1.25,
+    name: { 'zh-TW': '赤鐵邊境公國（西北）', en: 'Ember Frontier Duchy (NW)', ja: '赤鉄辺境公国（北西）' },
+    subtitle: { 'zh-TW': '牧場與礦脈交界・偶有盜賊與高報酬委託', en: 'Meadow & forge frontier · occasional bandits & richer quests', ja: '牧場と鉱脈の辺境・盗賊出没と高報酬依頼' },
+  },
+  {
+    id: 'azure',
+    quadrant: 'SW',
+    dangerLevel: 3,
+    ambushChance: 0.36,
+    rewardMult: 1.5,
+    name: { 'zh-TW': '霜月海盜同盟（西南）', en: 'Frostmoon Sea League (SW)', ja: '霜月海賊同盟（南西）' },
+    subtitle: { 'zh-TW': '迷霧商港・走私黑市與海怪異變頻傳', en: 'Misty trade cove · smuggling markets & fierce sea beasts', ja: '霧の港湾・闇取引と海魔の脅威が絶えない地' },
+  },
+  {
+    id: 'abyss',
+    quadrant: 'SE',
+    dangerLevel: 4,
+    ambushChance: 0.48,
+    rewardMult: 1.9,
+    name: { 'zh-TW': '緋紅古龍帝國（東南）', en: 'Crimson Dragon Empire (SE)', ja: '緋紅古龍帝国（南東）' },
+    subtitle: { 'zh-TW': '最高危險度・萬神殿大城鎮與 B~S 級強地牢', en: 'Highest danger · Grand Metropolis & Rank B–S dungeons', ja: '最高危険地帯・大都市とB〜S級強敵ダンジョン' },
+  },
+];
+
 export interface TownDef {
   id: TownId;
+  country: CountryId;
+  isStarter: boolean;
   scale: 'small' | 'city';
   maxBranches: number;
+  sellsCountryMap: boolean;
   sellsWorldMap: boolean;
+  hasInternationalCaravan: boolean;
   innCost: number;
+  shopRentDaily: number;
+  shopLandCost: number;
+  worldX: number; // % on world_map.webp
+  worldY: number; // % on world_map.webp
   bg: string;
+  mapBg: string;
   specialty: MaterialId;
-  travelFare: Record<TownId, { days: number; cost: number }>;
   desc: Record<Locale, string>;
 }
+
+export const COUNTRY_MAP_COST = 180;
+export const WORLD_MAP_COST = 680;
+export const SHOP_RENT_DEPOSIT = 120;
 
 export const TOWNS: TownDef[] = [
   {
     id: 'elven',
+    country: 'aurora',
+    isStarter: true,
     scale: 'small',
     maxBranches: 1,
+    sellsCountryMap: false,
     sellsWorldMap: false,
-    innCost: 40,
+    hasInternationalCaravan: false,
+    innCost: 38,
+    shopRentDaily: 24,
+    shopLandCost: 920,
+    worldX: 74,
+    worldY: 22,
     bg: './assets/backgrounds/elven.webp',
+    mapBg: './assets/backgrounds/map_elven.webp',
     specialty: 'berries',
-    travelFare: {
-      elven: { days: 0, cost: 0 },
-      dwarven: { days: 2, cost: 95 },
-      beastkin: { days: 2, cost: 110 },
-    },
     desc: {
-      'zh-TW': '翠綠古樹環繞的靜謐精靈小鎮，適合新手起家（小鎮規模，最多 1 間店鋪，無販售世界地圖）。',
-      en: 'Serene emerald starter town (Small Town: max 1 shop branch, no World Map sold here).',
-      ja: '翡翠の古樹に包まれた静かなエルフの小さな街（小規模：最大1店舗・世界地図は未販売）。',
+      'zh-TW': '東北和平國度的翠綠精靈起始小鎮，適合新手起家（僅配 D/C 級地牢）。',
+      en: 'Peaceful NE starter town nestled in emerald woods (Rank D/C dungeons only).',
+      ja: '北東の平和なエルフ初期町。初心者に最適（D/C級ダンジョンのみ）。',
     },
   },
   {
     id: 'dwarven',
-    scale: 'city',
-    maxBranches: 4,
-    sellsWorldMap: true,
-    innCost: 65,
+    country: 'aurora',
+    isStarter: true,
+    scale: 'small',
+    maxBranches: 1,
+    sellsCountryMap: false,
+    sellsWorldMap: false,
+    hasInternationalCaravan: true,
+    innCost: 42,
+    shopRentDaily: 28,
+    shopLandCost: 980,
+    worldX: 64,
+    worldY: 32,
     bg: './assets/backgrounds/dwarven.webp',
+    mapBg: './assets/backgrounds/map_dwarven.webp',
     specialty: 'coffee',
-    travelFare: {
-      elven: { days: 2, cost: 95 },
-      dwarven: { days: 0, cost: 0 },
-      beastkin: { days: 1, cost: 85 },
-    },
     desc: {
-      'zh-TW': '熾熱熔爐與齒輪大道交織的鍛造大城（大城市規模：可開 4 間分店，市場販售世界大地圖！）。',
-      en: 'Volcanic forge metropolis (Grand City: up to 4 shop branches, World Map available!).',
-      ja: '溶岩炉と歯車大通りが輝く鍛冶大都市（大都市：最大4支店・世界地図販売あり！）。',
+      'zh-TW': '東北和平國度的矮人石爐起始小鎮，可搭跨境商隊出國（僅配 D/C 級地牢）。',
+      en: 'Dwarven hearth starter town with cross-border caravans (Rank D/C dungeons only).',
+      ja: '北東のドワーフ石炉初期町。国外行き馬車あり（D/C級ダンジョンのみ）。',
     },
   },
   {
     id: 'beastkin',
+    country: 'aurora',
+    isStarter: true,
+    scale: 'small',
+    maxBranches: 1,
+    sellsCountryMap: false,
+    sellsWorldMap: false,
+    hasInternationalCaravan: true,
+    innCost: 44,
+    shopRentDaily: 28,
+    shopLandCost: 1020,
+    worldX: 83,
+    worldY: 38,
+    bg: './assets/backgrounds/beastkin.webp',
+    mapBg: './assets/backgrounds/map_beastkin.webp',
+    specialty: 'spices',
+    desc: {
+      'zh-TW': '東北和平國度的獸人晨風漁鎮，港口商隊可出國遠行（僅配 D/C 級地牢）。',
+      en: 'Breezy coastal starter town with international port caravans (Rank D/C dungeons only).',
+      ja: '北東の獣人漁村。港の商隊で他国へ渡航可能（D/C級ダンジョンのみ）。',
+    },
+  },
+  {
+    id: 'meadow',
+    country: 'ember',
+    isStarter: false,
+    scale: 'small',
+    maxBranches: 2,
+    sellsCountryMap: false,
+    sellsWorldMap: false,
+    hasInternationalCaravan: true,
+    innCost: 52,
+    shopRentDaily: 34,
+    shopLandCost: 1180,
+    worldX: 28,
+    worldY: 26,
+    bg: './assets/backgrounds/map_meadow_town.webp',
+    mapBg: './assets/backgrounds/map_meadow_town.webp',
+    specialty: 'milk',
+    desc: {
+      'zh-TW': '西北赤鐵公國的花語牧場新鎮，盛產鮮乳與高薪護衛委託（D/C 級地牢）。',
+      en: 'NW frontier meadow town famed for dairy & escort jobs (Rank D/C dungeons).',
+      ja: '北西辺境の花語り牧場町。新鮮ミルクと高報酬護衛依頼が魅力（D/C級）。',
+    },
+  },
+  {
+    id: 'frost',
+    country: 'azure',
+    isStarter: false,
+    scale: 'small',
+    maxBranches: 2,
+    sellsCountryMap: false,
+    sellsWorldMap: false,
+    hasInternationalCaravan: true,
+    innCost: 60,
+    shopRentDaily: 40,
+    shopLandCost: 1380,
+    worldX: 25,
+    worldY: 74,
+    bg: './assets/backgrounds/beastkin.webp',
+    mapBg: './assets/backgrounds/map_frost_town.webp',
+    specialty: 'flour',
+    desc: {
+      'zh-TW': '西南霜月同盟的迷霧海灣小鎮，治安險惡但黑市回報豐厚（D/C 級地牢）。',
+      en: 'SW misty cove town with high danger and lucrative black-market trade (Rank D/C).',
+      ja: '南西の霧深い入り江町。治安は悪いが闇市の報酬が高い（D/C級）。',
+    },
+  },
+  {
+    id: 'imperial',
+    country: 'abyss',
+    isStarter: false,
     scale: 'city',
     maxBranches: 5,
+    sellsCountryMap: true,
     sellsWorldMap: true,
-    innCost: 70,
-    bg: './assets/backgrounds/beastkin.webp',
+    hasInternationalCaravan: true,
+    innCost: 85,
+    shopRentDaily: 60,
+    shopLandCost: 2200,
+    worldX: 74,
+    worldY: 75,
+    bg: './assets/backgrounds/dwarven.webp',
+    mapBg: './assets/backgrounds/map_imperial_city.webp',
     specialty: 'spices',
-    travelFare: {
-      elven: { days: 2, cost: 110 },
-      dwarven: { days: 1, cost: 85 },
-      beastkin: { days: 0, cost: 0 },
-    },
     desc: {
-      'zh-TW': '海風拂面的繁華商業大港（大城市規模：可開 5 間分店，市場販售世界大地圖！）。',
-      en: 'Bustling trade metropolis harbor (Grand City: up to 5 shop branches, World Map available!).',
-      ja: '潮風が心地よい大交易港都（大都市：最大5支店・世界地図販売あり！）。',
+      'zh-TW': '東南緋紅帝國的宏偉大城鎮！可開 5 間分店、販售國家/世界地圖並配有 B~S 級強地牢！',
+      en: 'SE Grand Metropolis! Up to 5 shop branches, Country & World Maps, and Rank B–S dungeons!',
+      ja: '南東の雄大な大都市！最大5支店・国/世界地図販売・B〜S級高難度ダンジョン完備！',
     },
   },
 ];
+
+export function getTravelQuote(fromId: TownId, toId: TownId): { days: number; cost: number; crossBorder: boolean; dangerLevel: number } {
+  const from = TOWNS.find((t) => t.id === fromId) || TOWNS[0];
+  const to = TOWNS.find((t) => t.id === toId) || TOWNS[0];
+  if (from.id === to.id) return { days: 0, cost: 0, crossBorder: false, dangerLevel: 1 };
+  const crossBorder = from.country !== to.country;
+  const destCountry = COUNTRIES.find((c) => c.id === to.country) || COUNTRIES[0];
+  const dx = from.worldX - to.worldX;
+  const dy = from.worldY - to.worldY;
+  const dist = Math.hypot(dx, dy);
+  const days = crossBorder ? Math.max(2, Math.round(dist / 26)) : 1;
+  const cost = Math.round((crossBorder ? 85 : 42) + dist * 1.15);
+  return { days, cost, crossBorder, dangerLevel: destCountry.dangerLevel };
+}
+
+const SMALL_TOWN_DUNGEON_POOL: Array<{
+  rank: 'D' | 'C';
+  name: Record<Locale, string>;
+  subtitle: Record<Locale, string>;
+}> = [
+  { rank: 'D', name: { 'zh-TW': '低語苔蘚地穴', en: 'Whispering Moss Burrow', ja: '囁きの苔穴' }, subtitle: { 'zh-TW': '史萊姆棲息的潮濕古洞', en: 'Damp slime-filled starter cave', ja: 'スライムが棲む湿った古洞' } },
+  { rank: 'D', name: { 'zh-TW': '廢棄銀礦豎井', en: 'Abandoned Silver Shaft', ja: '廃銀鉱の縦坑' }, subtitle: { 'zh-TW': '殘留星光礦渣的舊礦坑', en: 'Old mine shaft with astral ore', ja: '星光鉱滓が残る旧鉱坑' } },
+  { rank: 'D', name: { 'zh-TW': '迷霧樹根地窖', en: 'Misty Root Cellar', ja: '霧根の地下室' }, subtitle: { 'zh-TW': '古樹根系盤繞的淺層遺跡', en: 'Shallow ruins beneath ancient roots', ja: '古樹の根が絡む浅層遺跡' } },
+  { rank: 'C', name: { 'zh-TW': '暗影回廊迷宮', en: 'Shadow Cloister Labyrinth', ja: '影の回廊迷宮' }, subtitle: { 'zh-TW': '魔核共鳴的封印石廊', en: 'Sealed corridor humming with shadow cores', ja: '影の魔核が共鳴する封印回廊' } },
+  { rank: 'C', name: { 'zh-TW': '幽藍潮汐海蝕洞', en: 'Azure Tide Sea-Grotto', ja: '蒼潮の海蝕洞' }, subtitle: { 'zh-TW': '海魔潛伏的結晶岩洞', en: 'Crystal sea-cave hiding fierce beasts', ja: '海魔が潜む結晶洞窟' } },
+  { rank: 'C', name: { 'zh-TW': '鏽鐵齒輪地下庫', en: 'Rusted Gear Vault', ja: '錆歯車の地下庫' }, subtitle: { 'zh-TW': '古代自動人偶守護的倉庫', en: 'Ancient vault guarded by clockwork foes', ja: '古代人形が守る地下倉庫' } },
+];
+
+const CITY_DUNGEON_POOL: Array<{
+  rank: 'B' | 'A' | 'S';
+  name: Record<Locale, string>;
+  subtitle: Record<Locale, string>;
+}> = [
+  { rank: 'B', name: { 'zh-TW': '黑曜熔爐深窖', en: 'Obsidian Forge Catacombs', ja: '黒曜溶炉の地下墓所' }, subtitle: { 'zh-TW': '熾熱魔像鎮守的深層鍛坑', en: 'Molten catacombs guarded by obsidian golems', ja: '黒曜ゴーレムが守る深層鍛冶坑' } },
+  { rank: 'A', name: { 'zh-TW': '蒼穹飛龍絕壁巢穴', en: 'Astral Wyvern Crag', ja: '蒼穹ワイバーンの絶壁巣' }, subtitle: { 'zh-TW': '飛龍盤踞的高空斷崖迷宮', en: 'High-altitude wyvern nesting fortress', ja: '飛竜が巣食う高空断崖迷宮' } },
+  { rank: 'S', name: { 'zh-TW': '終焉古龍星界聖殿', en: 'Dragon Sovereign Sanctum', ja: '終焉古龍の星界聖殿' }, subtitle: { 'zh-TW': '傳說古龍神獸領域・最高難度核心', en: 'Legendary ancient dragon core · ultimate trial', ja: '伝説の古龍神獣領域・最高難度コア' } },
+];
+
+export function generateTownDungeons(seed = 2026): Record<TownId, TownDungeonInstance[]> {
+  const result = {} as Record<TownId, TownDungeonInstance[]>;
+  TOWNS.forEach((tw, idx) => {
+    if (tw.scale === 'city') {
+      result[tw.id] = CITY_DUNGEON_POOL.map((d, j) => ({
+        id: `${tw.id}-city-${d.rank}-${j}`,
+        townId: tw.id,
+        rank: d.rank,
+        name: d.name,
+        subtitle: d.subtitle,
+        cooldownUntilDay: 0,
+      }));
+    } else {
+      // Randomized distribution per small town: can be 2x D, 2x C (no D), or 1D + 1C! NEVER B/A/S.
+      const patterns: Array<[number, number]> = [
+        [0, 1], // 2x D
+        [3, 4], // 2x C (no D)
+        [2, 5], // 1D + 1C
+        [1, 3], // 1D + 1C
+        [4, 5], // 2x C
+      ];
+      const pick = patterns[(idx + seed) % patterns.length];
+      result[tw.id] = pick.map((poolIdx, j) => {
+        const entry = SMALL_TOWN_DUNGEON_POOL[poolIdx];
+        return {
+          id: `${tw.id}-small-${entry.rank}-${j}`,
+          townId: tw.id,
+          rank: entry.rank,
+          name: entry.name,
+          subtitle: entry.subtitle,
+          cooldownUntilDay: 0,
+        };
+      });
+    }
+  });
+  return result;
+}
+
+export function createEmptyShop(): ShopState {
+  return {
+    opened: false,
+    closed: false,
+    ownership: 'rent',
+    name: '',
+    type: 'cafe',
+    level: 1,
+    branches: 1,
+    staffCount: 0,
+    fame: 0,
+    recipesUnlocked: ['star_latte', 'moon_parfait'],
+    dailyRevenue: 0,
+    joinedMerchantGuild: false,
+    revenueLogs: [],
+  };
+}
 
 export interface JobDef {
   id: string;
@@ -559,10 +797,18 @@ export function getEffectiveCombatStats(save: SaveState): { totalAtk: number; to
 }
 
 export function createInitialSave(playerName: string, apostle: ApostleId, town: TownId): SaveState {
-  const ownedHouses: Record<TownId, number> = { elven: 0, dwarven: 0, beastkin: 0 };
+  const ownedHouses: Record<TownId, number> = {
+    elven: 0,
+    dwarven: 0,
+    beastkin: 0,
+    meadow: 0,
+    frost: 0,
+    imperial: 0,
+  };
   ownedHouses[town] = 1;
+  const emptyShop = createEmptyShop();
   return {
-    version: 3,
+    version: 4,
     playerName: playerName.trim() || 'Traveler',
     apostle,
     town,
@@ -572,6 +818,7 @@ export function createInitialSave(playerName: string, apostle: ApostleId, town: 
     location: 'home',
     houseTier: 1,
     ownedHouses,
+    hasCountryMap: false,
     hasWorldMap: false,
     stats: {
       stamina: 100,
@@ -593,20 +840,9 @@ export function createInitialSave(playerName: string, apostle: ApostleId, town: 
     ownedItems: [],
     equipped: { weapon: null, armor: null, accessory: null },
     party: [],
-    shop: {
-      opened: false,
-      closed: false,
-      name: '',
-      type: 'cafe',
-      level: 1,
-      branches: 1,
-      staffCount: 0,
-      fame: 0,
-      recipesUnlocked: ['star_latte', 'moon_parfait'],
-      dailyRevenue: 0,
-      joinedMerchantGuild: false,
-      revenueLogs: [],
-    },
+    shop: emptyShop,
+    shopsByTown: {},
+    townDungeons: generateTownDungeons(2026),
     unlockedCgs: [],
     dungeonsCleared: 0,
     clearedRanks: [],

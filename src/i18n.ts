@@ -285,7 +285,14 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     classNames: { unassigned: '見習旅人', mage: '星界法師', swordsman: '聖紋劍士', rogue: '影月盜賊' },
     shopTypeNames: { cafe: '星光咖啡館', bistro: '暖心小吃舖', bakery: '晨露麵包坊' },
     materialNames: { flour: '精磨麵粉', coffee: '星光咖啡豆', berries: '月光漿果', milk: '牧場鮮乳', spices: '異域香料' },
-    townNames: { elven: '精靈翡翠林都', dwarven: '矮人熔岩鍛都', beastkin: '獸人晨風商港' },
+    townNames: {
+      elven: '精靈翡翠林鎮',
+      dwarven: '矮人石爐小鎮',
+      beastkin: '獸人晨風漁鎮',
+      meadow: '花語牧場新鎮',
+      frost: '霜月海灣小鎮',
+      imperial: '萬神殿輝耀王都',
+    },
     apostleNames: { gemini: '哈基米', claude: '小克', chatgpt: '龍娘', deepseek: '深求', grok: '格洛克' },
   },
   en: {
@@ -422,7 +429,14 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     classNames: { unassigned: 'Novice Traveler', mage: 'Astral Mage', swordsman: 'Runic Swordsman', rogue: 'Moonlit Rogue' },
     shopTypeNames: { cafe: 'Starlight Cafe', bistro: 'Cozy Bistro', bakery: 'Dewdrop Bakery' },
     materialNames: { flour: 'Fine Flour', coffee: 'Star Coffee Beans', berries: 'Moon Berries', milk: 'Fresh Milk', spices: 'Exotic Spices' },
-    townNames: { elven: 'Elven Emerald Vale', dwarven: 'Dwarven Forgehold', beastkin: 'Beastkin Breezeport' },
+    townNames: {
+      elven: 'Elven Emerald Town',
+      dwarven: 'Dwarven Hearth Town',
+      beastkin: 'Beastkin Breeze Village',
+      meadow: 'Bloom Meadow Town',
+      frost: 'Frostmoon Cove',
+      imperial: 'Pantheon Grand Capital',
+    },
     apostleNames: { gemini: 'Gemini', claude: 'Claude', chatgpt: 'ChatGPT', deepseek: 'DeepSeek', grok: 'Grok' },
   },
   ja: {
@@ -559,7 +573,14 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     classNames: { unassigned: '見習い旅人', mage: '星界魔導師', swordsman: '聖紋剣士', rogue: '影月盗賊' },
     shopTypeNames: { cafe: '星光カフェ', bistro: 'あったか軽食屋', bakery: '朝露ベーカリー' },
     materialNames: { flour: '上質小麦粉', coffee: '星光コーヒー豆', berries: '月光ベリー', milk: '牧場ミルク', spices: '異国スパイス' },
-    townNames: { elven: 'エルフ翡翠の林都', dwarven: 'ドワーフ溶岩鍛都', beastkin: '獣人朝風の商港' },
+    townNames: {
+      elven: 'エルフ翡翠の町',
+      dwarven: 'ドワーフ石炉の町',
+      beastkin: '獣人朝風の漁村',
+      meadow: '花語りの牧場町',
+      frost: '霜月入り江の町',
+      imperial: '万神殿の輝耀王都',
+    },
     apostleNames: { gemini: 'ジェミニ娘', claude: 'クロード娘', chatgpt: '白龍姉さん', deepseek: 'ディープシーク', grok: 'グロック' },
   },
 };

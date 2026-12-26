@@ -57,6 +57,33 @@ const TOWN_PIN_COORDS: Record<TownId, Record<PinKey, [string, string]>> = {
     jobs: ['62%', '69%'],
     stroll: ['71%', '82%'],
   },
+  meadow: {
+    guild: ['42%', '26%'],
+    market: ['62%', '25%'],
+    equip: ['74%', '45%'],
+    gate: ['88%', '36%'],
+    shop: ['48%', '64%'],
+    stroll: ['68%', '68%'],
+    jobs: ['64%', '82%'],
+  },
+  frost: {
+    guild: ['39%', '25%'],
+    gate: ['86%', '30%'],
+    market: ['42%', '54%'],
+    shop: ['59%', '50%'],
+    equip: ['79%', '54%'],
+    jobs: ['61%', '72%'],
+    stroll: ['74%', '82%'],
+  },
+  imperial: {
+    guild: ['38%', '24%'],
+    market: ['58%', '22%'],
+    equip: ['74%', '36%'],
+    gate: ['88%', '44%'],
+    shop: ['48%', '66%'],
+    stroll: ['68%', '66%'],
+    jobs: ['66%', '83%'],
+  },
 };
 
 interface MapPinDef {
@@ -82,7 +109,7 @@ export const TownMapScreen: React.FC<TownMapScreenProps> = ({
   onTownStroll,
 }) => {
   const townDef = TOWNS.find((tw) => tw.id === save.town) || TOWNS[0];
-  const mapBg = `url(./assets/backgrounds/map_${save.town}.webp), url(${townDef.bg})`;
+  const mapBg = `url(${townDef.mapBg}), url(${townDef.bg})`;
   const coords = TOWN_PIN_COORDS[save.town] || TOWN_PIN_COORDS.elven;
 
   const pins: MapPinDef[] = [

@@ -119,7 +119,7 @@ export const CreatorScreen: React.FC<CreatorScreenProps> = ({ t, locale, onStart
         <div className="field-block">
           <span className="field-label">{t.creatorChooseTown}</span>
           <div className="town-choice-list">
-            {TOWNS.map((tw) => (
+            {TOWNS.filter((tw) => tw.isStarter).map((tw) => (
               <button
                 key={tw.id}
                 type="button"

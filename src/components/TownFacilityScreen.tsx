@@ -14,9 +14,11 @@ import {
   Store,
   Users,
 } from 'lucide-react';
-import { ClassId, DropId, Locale, MaterialId, PartyMember, SaveState, ShopType } from '../types';
+import { ClassId, DropId, Locale, MaterialId, PartyMember, SaveState, ShopOwnership, ShopType } from '../types';
 import { Translations } from '../i18n';
 import {
+  COUNTRY_MAP_COST,
+  createEmptyShop,
   EQUIP_ITEMS,
   EquipItemDef,
   generateGuildCandidates,
@@ -26,10 +28,13 @@ import {
   MONSTER_DROPS,
   RECIPES,
   RecipeDef,
+  SHOP_RENT_DEPOSIT,
   TOWNS,
+  WORLD_MAP_COST,
 } from '../data/gameData';
 import { SIDE_QUESTS } from '../data/quests';
 import { PlayerStatCard } from './PlayerStatCard';
+import { ItemIcon } from './ItemIcon';
 
 export type FacilityKind = 'guild' | 'jobs' | 'shop' | 'market' | 'equip';
 
@@ -48,7 +53,8 @@ interface TownFacilityScreenProps {
   onAcceptSideQuest: (questId: string) => void;
   onSellDrop: (dropId: DropId, channel: 'guild' | 'blackmarket') => void;
   onRunJob: (job: JobDef) => void;
-  onOpenShop: (type: ShopType, shopName: string) => void;
+  onOpenShop: (type: ShopType, shopName: string, ownership: ShopOwnership) => void;
+  onBuyShopLand: () => void;
   onToggleShopClosed: () => void;
   onExpandShopBranch: () => void;
   onJoinMerchantGuild: () => void;
@@ -56,6 +62,7 @@ interface TownFacilityScreenProps {
   onHireStaff: () => void;
   onCraftRecipe: (recipe: RecipeDef) => void;
   onBuyMaterial: (mat: MaterialId, price: number) => void;
+  onBuyCountryMap: () => void;
   onBuyWorldMap: () => void;
   onBuyEquip: (item: EquipItemDef) => void;
 }
@@ -80,6 +87,7 @@ export const TownFacilityScreen: React.FC<TownFacilityScreenProps> = ({
   onSellDrop,
   onRunJob,
   onOpenShop,
+  onBuyShopLand,
   onToggleShopClosed,
   onExpandShopBranch,
   onJoinMerchantGuild,
@@ -87,20 +95,28 @@ export const TownFacilityScreen: React.FC<TownFacilityScreenProps> = ({
   onHireStaff,
   onCraftRecipe,
   onBuyMaterial,
+  onBuyCountryMap,
   onBuyWorldMap,
   onBuyEquip,
 }) => {
   const [candidates, setCandidates] = useState<PartyMember[]>(() => generateGuildCandidates(save.day * 37));
   const [selectedShopType, setSelectedShopType] = useState<ShopType>('cafe');
+  const [selectedOwnership, setSelectedOwnership] = useState<ShopOwnership>('rent');
   const [shopNameInput, setShopNameInput] = useState('');
+  const [selectedMarketMat, setSelectedMarketMat] = useState<MaterialId>('flour');
+  const [selectedEquipId, setSelectedEquipId] = useState<string>(EQUIP_ITEMS[0].id);
 
   const townDef = TOWNS.find((tw) => tw.id === save.town) || TOWNS[0];
-  const staffCost = 140 + save.shop.staffCount * 90;
-  const branchCost = 360 + save.shop.branches * 240;
-  const dailyOpCost = save.shop.staffCount * 18 + save.shop.branches * 25;
+  const localShop = save.shopsByTown?.[save.town] || createEmptyShop();
+  const remoteShops = TOWNS.filter((tw) => tw.id !== save.town && save.shopsByTown?.[tw.id]?.opened);
+
+  const staffCost = 140 + localShop.staffCount * 90;
+  const branchCost = 360 + localShop.branches * 240;
+  const rentCost = localShop.ownership === 'owned' ? 0 : townDef.shopRentDaily * localShop.branches;
+  const dailyOpCost = localShop.staffCount * 18 + rentCost;
   const estGrossProfit = Math.max(
     40,
-    Math.round(115 * save.shop.branches + save.stats.charm * 1.4 + save.shop.staffCount * 42 - dailyOpCost)
+    Math.round(115 * localShop.branches + save.stats.charm * 1.4 + localShop.staffCount * 42 - dailyOpCost)
   );
   const curfewBlocked = save.timeOfDay === 'night' || save.stats.fatigue >= 85;
 
@@ -108,7 +124,7 @@ export const TownFacilityScreen: React.FC<TownFacilityScreenProps> = ({
     guild: { title: t.townGuildTitle, desc: t.townGuildDesc, icon: <Users size={20} /> },
     jobs: { title: t.townJobsPin, desc: t.townJobsDesc, icon: <Briefcase size={20} /> },
     shop: {
-      title: save.shop.opened ? save.shop.name || t.shopTypeNames[save.shop.type] : t.townShopTitle,
+      title: localShop.opened ? localShop.name || t.shopTypeNames[localShop.type] : t.townShopTitle,
       desc: t.townShopDesc,
       icon: <Store size={20} />,
     },
@@ -370,13 +386,17 @@ export const TownFacilityScreen: React.FC<TownFacilityScreenProps> = ({
             </div>
           )}
 
-          {/* 3. DEEP MY SHOP + MERCHANTS GUILD */}
+          {/* 3. LOCALIZED MY SHOP (RENT vs BUY LAND) + REMOTE REPORTS */}
           {kind === 'shop' && (
             <>
-              {!save.shop.opened ? (
+              {!localShop.opened ? (
                 <div className="shop-open-flow">
                   <p className="modal-desc">
-                    {t.shopOpenTitle} — {t.shopOpenCost}
+                    {locale === 'en'
+                      ? `Open a local shop in ${t.townNames[save.town]} — choose Rent (low upfront + daily rent) or Buy Land (high price, 0 rent forever)!`
+                      : locale === 'ja'
+                      ? `${t.townNames[save.town]} に地元店舗を開業！賃貸（初期安＋日額家賃）か土地買取（高額・家賃0）を選択。`
+                      : `在「${t.townNames[save.town]}」開設本地店鋪（限人在本城時親自經營）— 選擇租賃店面或買斷土地！`}
                   </p>
                   <input
                     type="text"
@@ -400,33 +420,67 @@ export const TownFacilityScreen: React.FC<TownFacilityScreenProps> = ({
                       </button>
                     ))}
                   </div>
+
+                  {/* Rent vs Own Land Toggle */}
+                  <div className="shop-top-actions" style={{ marginTop: '0.55rem', marginBottom: '0.65rem' }}>
+                    <button
+                      type="button"
+                      data-testid="shop-mode-rent"
+                      className={`class-card${selectedOwnership === 'rent' ? ' active' : ''}`}
+                      onClick={() => setSelectedOwnership('rent')}
+                    >
+                      <strong>{locale === 'en' ? 'Rent Storefront' : locale === 'ja' ? '店舗を賃貸' : '租賃店面'}</strong>
+                      <span style={{ fontSize: '0.74rem', color: 'var(--text-2)' }}>
+                        {SHOP_RENT_DEPOSIT}G · -{townDef.shopRentDaily}G/{locale === 'en' ? 'day' : '天'}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="shop-mode-own"
+                      className={`class-card${selectedOwnership === 'owned' ? ' active' : ''}`}
+                      onClick={() => setSelectedOwnership('owned')}
+                    >
+                      <strong>{locale === 'en' ? 'Buy Land Deed' : locale === 'ja' ? '土地ごと購入' : '買斷店面土地'}</strong>
+                      <span style={{ fontSize: '0.74rem', color: '#fde68a' }}>
+                        {townDef.shopLandCost}G · {locale === 'en' ? '0 Rent Forever' : locale === 'ja' ? '家賃ずっと0G' : '永遠免每日店租'}
+                      </span>
+                    </button>
+                  </div>
+
                   <button
                     type="button"
                     className="btn-gold-lg"
                     data-testid="confirm-open-shop-btn"
-                    onClick={() => onOpenShop(selectedShopType, shopNameInput.trim())}
+                    onClick={() => onOpenShop(selectedShopType, shopNameInput.trim(), selectedOwnership)}
                   >
                     <Sparkles size={16} />
-                    <span>{t.shopOpenBtn}</span>
+                    <span>
+                      {selectedOwnership === 'owned'
+                        ? `${locale === 'en' ? 'Buy Land & Open' : locale === 'ja' ? '土地購入して開業' : '買斷土地並開業'} (${townDef.shopLandCost}G)`
+                        : `${t.shopOpenBtn} (${SHOP_RENT_DEPOSIT}G)`}
+                    </span>
                   </button>
                 </div>
               ) : (
                 <div className="shop-manage-flow">
-                  {/* Deep Shop KPI Dashboard */}
                   <div className="shop-kpi-grid" data-testid="shop-kpi-grid">
                     <div className="stat-pill">
                       <span>{t.shopStaffCount}</span>
-                      <strong>{save.shop.staffCount}</strong>
+                      <strong>{localShop.staffCount}</strong>
                     </div>
                     <div className="stat-pill">
                       <span>{locale === 'en' ? 'Branches' : locale === 'ja' ? '支店数' : '分店數'}</span>
                       <strong>
-                        {save.shop.branches} / {townDef.maxBranches}
+                        {localShop.branches} / {townDef.maxBranches}
                       </strong>
                     </div>
                     <div className="stat-pill">
-                      <span>{locale === 'en' ? 'Daily Cost' : locale === 'ja' ? '維持コスト' : '每日成本'}</span>
-                      <strong>-{dailyOpCost} G</strong>
+                      <span>{locale === 'en' ? 'Ownership' : locale === 'ja' ? '所有形態' : '產權模式'}</span>
+                      <strong>
+                        {localShop.ownership === 'owned'
+                          ? locale === 'en' ? 'Owned Land' : locale === 'ja' ? '土地所有' : '自有土地 (免租)'
+                          : locale === 'en' ? `Rent -${rentCost}G` : locale === 'ja' ? `賃貸 -${rentCost}G` : `租賃 (-${rentCost}G)`}
+                      </strong>
                     </div>
                     <div className="stat-pill gold">
                       <span>{locale === 'en' ? 'Est. Profit' : locale === 'ja' ? '予想粗利' : '毛利預估'}</span>
@@ -434,12 +488,12 @@ export const TownFacilityScreen: React.FC<TownFacilityScreenProps> = ({
                     </div>
                     <div className="stat-pill">
                       <span>{locale === 'en' ? 'Shop Fame' : locale === 'ja' ? '店舗名声' : '店鋪名聲'}</span>
-                      <strong>{save.shop.fame}</strong>
+                      <strong>{localShop.fame}</strong>
                     </div>
                     <div className="stat-pill">
                       <span>{locale === 'en' ? 'Status' : locale === 'ja' ? '営業状態' : '營業狀態'}</span>
                       <strong>
-                        {save.shop.closed
+                        {localShop.closed
                           ? locale === 'en' ? 'Closed' : locale === 'ja' ? '休業中' : '暫時關店'
                           : locale === 'en' ? 'Open' : locale === 'ja' ? '営業中' : '營業中'}
                       </strong>
@@ -450,7 +504,7 @@ export const TownFacilityScreen: React.FC<TownFacilityScreenProps> = ({
                     <button
                       type="button"
                       className="btn-gold-lg"
-                      disabled={curfewBlocked || save.shop.closed}
+                      disabled={curfewBlocked || localShop.closed}
                       data-testid="run-shop-shift-btn"
                       onClick={onRunShopShift}
                     >
@@ -469,25 +523,43 @@ export const TownFacilityScreen: React.FC<TownFacilityScreenProps> = ({
                     <button
                       type="button"
                       className="btn-glass-sm"
-                      disabled={save.shop.branches >= townDef.maxBranches}
+                      disabled={localShop.branches >= townDef.maxBranches}
                       onClick={onExpandShopBranch}
                     >
                       <span>
-                        {save.shop.branches >= townDef.maxBranches
+                        {localShop.branches >= townDef.maxBranches
                           ? locale === 'en' ? 'Max Branches Reached' : locale === 'ja' ? '支店上限達成' : '已達本城分店上限'
                           : `${locale === 'en' ? 'Expand Branch' : locale === 'ja' ? '支店拡張' : '擴張分店'} (${branchCost}G)`}
                       </span>
                     </button>
                     <button type="button" className="btn-glass-sm" onClick={onToggleShopClosed}>
                       <span>
-                        {save.shop.closed
+                        {localShop.closed
                           ? locale === 'en' ? 'Reopen Shop' : locale === 'ja' ? '営業再開' : '重新開店'
                           : locale === 'en' ? 'Close Shop' : locale === 'ja' ? '一時閉店' : '暫時關店'}
                       </span>
                     </button>
                   </div>
 
-                  {!save.shop.joinedMerchantGuild && (
+                  {localShop.ownership === 'rent' && (
+                    <button
+                      type="button"
+                      className="btn-glass-sm"
+                      style={{ width: '100%', marginTop: '0.45rem' }}
+                      data-testid="buy-shop-land-btn"
+                      onClick={onBuyShopLand}
+                    >
+                      <span>
+                        {locale === 'en'
+                          ? `Buy Out Storefront Land (${townDef.shopLandCost}G · 0 Daily Rent!)`
+                          : locale === 'ja'
+                          ? `店舗土地を買取（${townDef.shopLandCost}G・日額家賃0に！）`
+                          : `買斷本城店面土地權（${townDef.shopLandCost}G・永遠免每日店租！）`}
+                      </span>
+                    </button>
+                  )}
+
+                  {!localShop.joinedMerchantGuild && (
                     <button
                       type="button"
                       className="btn-quest-accept"
@@ -511,7 +583,7 @@ export const TownFacilityScreen: React.FC<TownFacilityScreenProps> = ({
                       {RECIPES.map((rec) => {
                         const canCraft =
                           !curfewBlocked &&
-                          !save.shop.closed &&
+                          !localShop.closed &&
                           Object.entries(rec.ingredients).every(
                             ([k, qty]) => (save.materials[k as MaterialId] || 0) >= (qty || 0)
                           );
@@ -539,89 +611,148 @@ export const TownFacilityScreen: React.FC<TownFacilityScreenProps> = ({
                       })}
                     </div>
                   </div>
+                </div>
+              )}
 
-                  {save.shop.revenueLogs.length > 0 && (
-                    <div className="sub-section">
-                      <strong>
-                        {locale === 'en' ? 'Past Business Ledger' : locale === 'ja' ? '過去の営業記録' : '過去營業紀錄'}
-                      </strong>
-                      <div className="recipe-list">
-                        {save.shop.revenueLogs.slice(0, 4).map((log, i) => (
-                          <div key={i} className="recipe-row">
+              {/* Remote Town Branch Passive Reports (Read-Only when away!) */}
+              {remoteShops.length > 0 && (
+                <div className="sub-section">
+                  <strong style={{ color: '#c4b5fd', fontSize: '0.86rem' }}>
+                    {locale === 'en'
+                      ? 'Remote Town Shops (View-Only While Away)'
+                      : locale === 'ja'
+                      ? '他都市の支店レポート（遠隔は閲覧のみ）'
+                      : '外地城鎮分店遠端營業報告（須親赴該城才可站櫃檯）'}
+                  </strong>
+                  <div className="recipe-list">
+                    {remoteShops.map((tw) => {
+                      const rs = save.shopsByTown[tw.id]!;
+                      return (
+                        <div key={tw.id} className="recipe-row">
+                          <div>
+                            <strong>
+                              {t.townNames[tw.id]} · {rs.name || t.shopTypeNames[rs.type]}
+                            </strong>
                             <span>
-                              Day {log.day} · {log.note}
+                              {rs.ownership === 'owned' ? '自有土地' : `租賃 -${tw.shopRentDaily}G/天`} · 雇員 {rs.staffCount} ·{' '}
+                              {rs.closed ? '休業中' : '自動營運中'}
                             </span>
-                            <strong style={{ color: '#6ee7b7' }}>+{log.profit} G</strong>
                           </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
+                          <span className="pill-badge">遠端</span>
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
               )}
             </>
           )}
 
-          {/* 4. CENTRAL MATERIALS MARKET + WORLD MAP + BLACK MARKET */}
+          {/* 4. GRID MATERIALS MARKET + COUNTRY/WORLD MAPS + BLACK MARKET */}
           {kind === 'market' && (
             <>
               <div className="worldmap-box">
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', marginBottom: '0.35rem' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', marginBottom: '0.4rem' }}>
                   <MapIcon size={16} color="#e7c278" />
-                  <strong>{locale === 'en' ? 'World Map' : locale === 'ja' ? '世界地図' : '世界大地圖'}</strong>
+                  <strong>{locale === 'en' ? 'Cartography & Maps' : locale === 'ja' ? '地図ショップ' : '國家地圖與世界大地圖'}</strong>
                 </div>
-                {save.hasWorldMap ? (
-                  <p className="modal-hint" style={{ margin: 0 }}>
-                    {locale === 'en'
-                      ? 'Owned! View all routes at the Outskirts Caravan Gate.'
-                      : locale === 'ja'
-                      ? '所持済み！城門・郊外拠点で世界マップルートを確認できます。'
-                      : '已擁有世界大地圖！可於「城門・出城」檢視全大陸航線地圖。'}
-                  </p>
-                ) : townDef.sellsWorldMap ? (
-                  <button
-                    type="button"
-                    className="btn-quest-accept"
-                    style={{ width: '100%' }}
-                    data-testid="buy-world-map-btn"
-                    onClick={onBuyWorldMap}
-                  >
-                    <span>
-                      {locale === 'en'
-                        ? 'Buy Grand World Map (320G)'
-                        : locale === 'ja'
-                        ? '世界地図を購入（320G）'
-                        : '購買世界大地圖（320G・大城市限定）'}
-                    </span>
-                  </button>
+                {townDef.sellsWorldMap ? (
+                  <div className="stack-list">
+                    <button
+                      type="button"
+                      className={save.hasCountryMap ? 'btn-glass-sm' : 'btn-quest-accept'}
+                      style={{ width: '100%' }}
+                      disabled={save.hasCountryMap}
+                      data-testid="buy-country-map-btn"
+                      onClick={onBuyCountryMap}
+                    >
+                      <span>
+                        {save.hasCountryMap
+                          ? locale === 'en' ? 'Country Map Owned' : locale === 'ja' ? '国地図 所持済み' : '已持有國家地圖'
+                          : locale === 'en'
+                          ? `Buy Country Map (${COUNTRY_MAP_COST}G)`
+                          : locale === 'ja'
+                          ? `国地図を購入（${COUNTRY_MAP_COST}G）`
+                          : `購買國家區域地圖（${COUNTRY_MAP_COST}G）`}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      className={save.hasWorldMap ? 'btn-glass-sm' : 'btn-quest-accept'}
+                      style={{ width: '100%' }}
+                      disabled={save.hasWorldMap}
+                      data-testid="buy-world-map-btn"
+                      onClick={onBuyWorldMap}
+                    >
+                      <span>
+                        {save.hasWorldMap
+                          ? locale === 'en' ? '4-Nation World Map Owned' : locale === 'ja' ? '世界地図 所持済み' : '已持有四國世界大地圖'
+                          : locale === 'en'
+                          ? `Buy 4-Nation World Map (${WORLD_MAP_COST}G)`
+                          : locale === 'ja'
+                          ? `四国世界地図を購入（${WORLD_MAP_COST}G）`
+                          : `購買四國世界大地圖（${WORLD_MAP_COST}G・大城鎮限定）`}
+                      </span>
+                    </button>
+                  </div>
                 ) : (
                   <p className="modal-hint" style={{ margin: 0 }}>
                     {locale === 'en'
-                      ? 'Not sold in small towns. Travel by Caravan to a Grand City (Dwarven / Beastkin) to buy it!'
+                      ? 'Not sold in small towns. Travel to Pantheon Grand Capital (SE) to buy Country & World Maps!'
                       : locale === 'ja'
-                      ? '小さな街では未販売です。馬車で大都市（鍛冶都／商港）へ移動して購入しましょう！'
-                      : '起始小鎮無販售世界大地圖，請前往城門搭乘商隊前往大城市（矮人／獸人）購買！'}
+                      ? '小規模タウンでは未販売。南東の大都市「万神殿の輝耀王都」で購入できます！'
+                      : '小鎮無販售地圖，請搭乘跨境商隊前往東南大城鎮「萬神殿輝耀王都」購買！'}
                   </p>
                 )}
               </div>
 
-              <div className="recipe-list">
+              {/* RPG Grid Store for Materials */}
+              <div className="rpg-shop-grid" data-testid="market-grid-store">
                 {MATERIAL_KEYS.map((mat) => {
                   const isSpecialty = townDef.specialty === mat;
                   const price = isSpecialty
                     ? Math.round(MATERIAL_BASE_PRICE[mat] * 0.78)
                     : MATERIAL_BASE_PRICE[mat];
+                  const active = selectedMarketMat === mat;
                   return (
-                    <div key={mat} className="recipe-row">
-                      <div>
-                        <strong>{t.materialNames[mat]}</strong>
-                        <span>
-                          {t.marketOwned}: {save.materials[mat]} · {price}G
-                        </span>
+                    <button
+                      key={mat}
+                      type="button"
+                      data-testid={`market-slot-${mat}`}
+                      className={`rpg-grid-slot${active ? ' is-selected' : ''}`}
+                      onClick={() => setSelectedMarketMat(mat)}
+                      title={t.materialNames[mat]}
+                    >
+                      <ItemIcon id={mat} size={24} />
+                      <span className="slot-price">{price}G</span>
+                      <span className="slot-qty">×{save.materials[mat]}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {(() => {
+                const mat = selectedMarketMat;
+                const isSpecialty = townDef.specialty === mat;
+                const price = isSpecialty
+                  ? Math.round(MATERIAL_BASE_PRICE[mat] * 0.78)
+                  : MATERIAL_BASE_PRICE[mat];
+                return (
+                  <div className="rpg-inspector-card" style={{ marginTop: '0.6rem' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.6rem' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
+                        <ItemIcon id={mat} size={24} />
+                        <div>
+                          <strong>{t.materialNames[mat]}</strong>
+                          <div className="panel-hint" style={{ margin: 0 }}>
+                            {t.marketOwned}: ×{save.materials[mat]}
+                            {isSpecialty ? ' · 特產折扣' : ''}
+                          </div>
+                        </div>
                       </div>
                       <button
                         type="button"
-                        className="btn-gold-sm"
+                        className="btn-quest-accept"
                         onClick={() => onBuyMaterial(mat, price)}
                       >
                         <span>
@@ -629,9 +760,9 @@ export const TownFacilityScreen: React.FC<TownFacilityScreenProps> = ({
                         </span>
                       </button>
                     </div>
-                  );
-                })}
-              </div>
+                  </div>
+                );
+              })()}
 
               {/* Black Market Drop Selling */}
               <div className="sub-section">
@@ -647,11 +778,14 @@ export const TownFacilityScreen: React.FC<TownFacilityScreenProps> = ({
                     const qty = save.drops[d.id] ?? 0;
                     return (
                       <div key={d.id} className="recipe-row">
-                        <div>
-                          <strong>
-                            {d.name[locale]} (×{qty})
-                          </strong>
-                          <span>+{d.blackMarketPrice} G</span>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                          <ItemIcon id={d.id} size={18} />
+                          <div>
+                            <strong>
+                              {d.name[locale]} (×{qty})
+                            </strong>
+                            <span>+{d.blackMarketPrice} G</span>
+                          </div>
                         </div>
                         <button
                           type="button"
@@ -669,33 +803,60 @@ export const TownFacilityScreen: React.FC<TownFacilityScreenProps> = ({
             </>
           )}
 
-          {/* 5. EQUIPMENT & POTIONS */}
+          {/* 5. RPG GRID EQUIPMENT & POTIONS STORE */}
           {kind === 'equip' && (
-            <div className="recipe-list">
-              {EQUIP_ITEMS.map((item) => {
+            <>
+              <div className="rpg-shop-grid" data-testid="equip-grid-store">
+                {EQUIP_ITEMS.map((item) => {
+                  const owned = !item.isPotion && save.ownedItems.includes(item.id);
+                  const active = selectedEquipId === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      data-testid={`equip-slot-${item.id}`}
+                      className={`rpg-grid-slot${active ? ' is-selected' : ''}${owned ? ' is-equipped' : ''}`}
+                      onClick={() => setSelectedEquipId(item.id)}
+                      title={item.name[locale]}
+                    >
+                      <ItemIcon id={item.id} size={24} />
+                      <span className="slot-price">{item.cost}G</span>
+                      {owned && <span className="slot-eq-tag">✓</span>}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {(() => {
+                const item = EQUIP_ITEMS.find((e) => e.id === selectedEquipId) || EQUIP_ITEMS[0];
                 const owned = !item.isPotion && save.ownedItems.includes(item.id);
                 return (
-                  <div key={item.id} className="recipe-row">
-                    <div>
-                      <strong>{item.name[locale]}</strong>
-                      <span>
-                        {item.isPotion
-                          ? `${t.statPotions}: ×${save.potions}`
-                          : `ATK +${item.atkBonus} · DEF +${item.defBonus}`}
-                      </span>
+                  <div className="rpg-inspector-card" style={{ marginTop: '0.7rem' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.6rem' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+                        <ItemIcon id={item.id} size={28} />
+                        <div>
+                          <strong>{item.name[locale]}</strong>
+                          <div className="panel-hint" style={{ margin: 0 }}>
+                            {item.isPotion
+                              ? `${t.statPotions}: ×${save.potions}`
+                              : `ATK +${item.atkBonus} · DEF +${item.defBonus}`}
+                          </div>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className={owned ? 'btn-glass-sm' : 'btn-quest-accept'}
+                        disabled={owned}
+                        onClick={() => onBuyEquip(item)}
+                      >
+                        <span>{owned ? t.equipOwned : `${t.equipBuy} (${item.cost}G)`}</span>
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      className={owned ? 'btn-glass-sm' : 'btn-gold-sm'}
-                      disabled={owned}
-                      onClick={() => onBuyEquip(item)}
-                    >
-                      <span>{owned ? t.equipOwned : `${t.equipBuy} (${item.cost}G)`}</span>
-                    </button>
                   </div>
                 );
-              })}
-            </div>
+              })()}
+            </>
           )}
         </div>
       </div>

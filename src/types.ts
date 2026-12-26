@@ -1,9 +1,11 @@
 export type Locale = 'zh-TW' | 'en' | 'ja';
 export type ApostleId = 'gemini' | 'claude' | 'chatgpt' | 'deepseek' | 'grok';
-export type TownId = 'elven' | 'dwarven' | 'beastkin';
+export type CountryId = 'aurora' | 'ember' | 'azure' | 'abyss';
+export type TownId = 'elven' | 'dwarven' | 'beastkin' | 'meadow' | 'frost' | 'imperial';
 export type ClassId = 'unassigned' | 'mage' | 'swordsman' | 'rogue';
 export type TimeOfDay = 'morning' | 'noon' | 'evening' | 'night';
 export type ShopType = 'cafe' | 'bistro' | 'bakery';
+export type ShopOwnership = 'rent' | 'owned';
 export type CgId = 'cg_01' | 'cg_02' | 'cg_03' | 'cg_04';
 export type DungeonRank = 'D' | 'C' | 'B' | 'A' | 'S';
 export type EquipSlot = 'weapon' | 'armor' | 'accessory';
@@ -51,6 +53,7 @@ export interface PartyMember {
 
 export interface ShopRevenueLog {
   day: number;
+  townId?: TownId;
   revenue: number;
   cost: number;
   profit: number;
@@ -60,6 +63,7 @@ export interface ShopRevenueLog {
 export interface ShopState {
   opened: boolean;
   closed: boolean;
+  ownership: ShopOwnership;
   name: string;
   type: ShopType;
   level: number;
@@ -70,6 +74,15 @@ export interface ShopState {
   dailyRevenue: number;
   joinedMerchantGuild: boolean;
   revenueLogs: ShopRevenueLog[];
+}
+
+export interface TownDungeonInstance {
+  id: string;
+  townId: TownId;
+  rank: DungeonRank;
+  name: Record<Locale, string>;
+  subtitle: Record<Locale, string>;
+  cooldownUntilDay: number;
 }
 
 export interface EquippedGear {
@@ -89,6 +102,7 @@ export interface SaveState {
   location: 'home' | 'town_map' | 'outskirts';
   houseTier: number;
   ownedHouses: Record<TownId, number>;
+  hasCountryMap: boolean;
   hasWorldMap: boolean;
   stats: PlayerStats;
   materials: Record<MaterialId, number>;
@@ -97,7 +111,12 @@ export interface SaveState {
   ownedItems: string[];
   equipped: EquippedGear;
   party: PartyMember[];
+  /** Legacy/active mirror kept in sync with shopsByTown[town] for backwards compatibility */
   shop: ShopState;
+  /** Localized per-town shop records (cannot manually work remote towns' shops!) */
+  shopsByTown: Partial<Record<TownId, ShopState>>;
+  /** Per-town randomized named dungeons with independent 5-day core cooldowns */
+  townDungeons: Record<TownId, TownDungeonInstance[]>;
   unlockedCgs: CgId[];
   dungeonsCleared: number;
   clearedRanks: DungeonRank[];

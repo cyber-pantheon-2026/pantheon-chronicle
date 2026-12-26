@@ -1,4 +1,5 @@
-import { SaveState, TownId } from '../types';
+import { SaveState, ShopState, TownId } from '../types';
+import { createEmptyShop, generateTownDungeons } from '../data/gameData';
 
 export const SAVE_STORAGE_KEY = 'cp-chronicle-save-v2';
 
@@ -54,14 +55,45 @@ export function normalizeSaveState(rawObj: unknown): SaveState | null {
       ? 'outskirts'
       : 'home';
   const town: TownId = (parsed.town as TownId) || 'elven';
-  const defaultHouses: Record<TownId, number> = { elven: 0, dwarven: 0, beastkin: 0 };
+  const defaultHouses: Record<TownId, number> = {
+    elven: 0,
+    dwarven: 0,
+    beastkin: 0,
+    meadow: 0,
+    frost: 0,
+    imperial: 0,
+  };
   defaultHouses[town] = parsed.houseTier ?? 1;
+  const mergedHouses: Record<TownId, number> = {
+    ...defaultHouses,
+    ...(parsed.ownedHouses || {}),
+  };
+
+  const legacyShop: ShopState = {
+    ...createEmptyShop(),
+    ...(parsed.shop || {}),
+    ownership: parsed.shop?.ownership ?? 'rent',
+    recipesUnlocked: parsed.shop?.recipesUnlocked ?? ['star_latte', 'moon_parfait'],
+    revenueLogs: Array.isArray(parsed.shop?.revenueLogs) ? parsed.shop!.revenueLogs : [],
+  };
+  const shopsByTown: Partial<Record<TownId, ShopState>> = { ...(parsed.shopsByTown || {}) };
+  if (legacyShop.opened && !shopsByTown[town]) {
+    shopsByTown[town] = legacyShop;
+  }
+  const activeTownShop = shopsByTown[town] || createEmptyShop();
+
+  const baseDungeons = generateTownDungeons(2026);
+  const mergedDungeons = {
+    ...baseDungeons,
+    ...(parsed.townDungeons || {}),
+  };
 
   return {
     ...(parsed as SaveState),
-    version: 3,
+    version: 4,
     location: loc,
-    ownedHouses: parsed.ownedHouses ?? defaultHouses,
+    ownedHouses: mergedHouses,
+    hasCountryMap: parsed.hasCountryMap ?? false,
     hasWorldMap: parsed.hasWorldMap ?? false,
     drops: {
       slime_gel: parsed.drops?.slime_gel ?? 0,
@@ -71,20 +103,9 @@ export function normalizeSaveState(rawObj: unknown): SaveState | null {
       astral_feather: parsed.drops?.astral_feather ?? 0,
     },
     equipped: parsed.equipped ?? { weapon: null, armor: null, accessory: null },
-    shop: {
-      opened: parsed.shop?.opened ?? false,
-      closed: parsed.shop?.closed ?? false,
-      name: parsed.shop?.name ?? '',
-      type: parsed.shop?.type ?? 'cafe',
-      level: parsed.shop?.level ?? 1,
-      branches: parsed.shop?.branches ?? 1,
-      staffCount: parsed.shop?.staffCount ?? 0,
-      fame: parsed.shop?.fame ?? 0,
-      recipesUnlocked: parsed.shop?.recipesUnlocked ?? ['star_latte', 'moon_parfait'],
-      dailyRevenue: parsed.shop?.dailyRevenue ?? 0,
-      joinedMerchantGuild: parsed.shop?.joinedMerchantGuild ?? false,
-      revenueLogs: Array.isArray(parsed.shop?.revenueLogs) ? parsed.shop!.revenueLogs : [],
-    },
+    shop: activeTownShop,
+    shopsByTown,
+    townDungeons: mergedDungeons,
     clearedRanks: Array.isArray(parsed.clearedRanks) ? parsed.clearedRanks : [],
     strollsCompleted: parsed.strollsCompleted ?? 0,
     wildernessExplored: parsed.wildernessExplored ?? 0,

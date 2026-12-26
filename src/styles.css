@@ -2300,3 +2300,384 @@ button:disabled {
     display: none;
   }
 }
+
+/* ── v3 RPG Grid Store & Bag, Zelda Minimap, World Map Chart ───────── */
+.rpg-item-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 9px;
+  border: 1.5px solid var(--rule);
+  flex-shrink: 0;
+}
+
+.rpg-bag-grid,
+.rpg-shop-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.rpg-grid-slot {
+  position: relative;
+  aspect-ratio: 1 / 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  border: 1px solid var(--rule);
+  background: rgba(14, 11, 24, 0.78);
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease;
+}
+
+.rpg-grid-slot.is-empty {
+  cursor: default;
+  opacity: 0.38;
+  border-style: dashed;
+}
+
+.rpg-grid-slot:not(.is-empty):hover {
+  transform: translateY(-2px);
+  border-color: var(--gold-200);
+}
+
+.rpg-grid-slot.is-selected {
+  border: 2px solid var(--gold-200);
+  background: rgba(231, 194, 120, 0.16);
+  box-shadow: 0 0 12px rgba(231, 194, 120, 0.25);
+}
+
+.rpg-grid-slot.is-equipped {
+  box-shadow: inset 0 0 0 1px rgba(52, 211, 153, 0.65);
+}
+
+.slot-qty {
+  position: absolute;
+  right: 4px;
+  bottom: 3px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #f8fafc;
+  background: rgba(10, 8, 20, 0.86);
+  padding: 1px 4px;
+  border-radius: 4px;
+}
+
+.slot-price {
+  position: absolute;
+  left: 4px;
+  top: 3px;
+  font-size: 0.65rem;
+  font-weight: 700;
+  color: #fde68a;
+  background: rgba(10, 8, 20, 0.86);
+  padding: 1px 4px;
+  border-radius: 4px;
+}
+
+.slot-eq-tag {
+  position: absolute;
+  right: 4px;
+  top: 3px;
+  font-size: 0.64rem;
+  font-weight: 800;
+  color: #064e3b;
+  background: #34d399;
+  padding: 0 4px;
+  border-radius: 4px;
+}
+
+.rpg-inspector-card {
+  padding: 0.75rem 0.9rem;
+  border-radius: 10px;
+  border: 1px solid rgba(231, 194, 120, 0.35);
+  background: rgba(18, 14, 30, 0.88);
+}
+
+.dungeon-pick-row.is-selected {
+  border-color: var(--gold-200);
+  background: rgba(231, 194, 120, 0.16);
+}
+
+/* Zelda-Style Minimap, Loot HUD & Room Doors */
+.dungeon-minimap-card {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  z-index: 12;
+  padding: 0.65rem 0.75rem;
+  border-radius: 10px;
+  border: 1px solid rgba(231, 194, 120, 0.45);
+  background: rgba(12, 10, 22, 0.86);
+  backdrop-filter: blur(8px);
+  min-width: 172px;
+}
+
+.minimap-head {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: #fde68a;
+  margin-bottom: 0.45rem;
+}
+
+.minimap-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 30px);
+  gap: 4px;
+  justify-content: center;
+  margin-bottom: 0.4rem;
+}
+
+.minimap-cell {
+  width: 30px;
+  height: 24px;
+  border-radius: 4px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: rgba(30, 27, 48, 0.82);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.72rem;
+  color: #e2e8f0;
+}
+
+.minimap-cell.is-void {
+  opacity: 0;
+  border: none;
+}
+
+.minimap-cell.is-cleared {
+  background: rgba(16, 185, 129, 0.28);
+  border-color: #34d399;
+}
+
+.minimap-cell.is-core {
+  background: rgba(244, 63, 94, 0.32);
+  border-color: #fb7185;
+  color: #fecdd3;
+}
+
+.minimap-cell.is-treasure {
+  border-color: #fbbf24;
+  color: #fde68a;
+}
+
+.minimap-cell.is-current {
+  border: 2px solid #fde68a;
+  box-shadow: 0 0 10px rgba(253, 230, 138, 0.6);
+  background: rgba(231, 194, 120, 0.35);
+}
+
+.minimap-sub {
+  font-size: 0.68rem;
+  color: var(--text-2);
+  text-align: center;
+}
+
+.dungeon-hp-bar-wrap {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 12;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.core-hp-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.22rem 0.7rem;
+  border-radius: 999px;
+  border: 1px solid #fb7185;
+  background: rgba(76, 5, 25, 0.85);
+  color: #fecdd3;
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+.dungeon-loot-card {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 12;
+  padding: 0.65rem 0.85rem;
+  border-radius: 10px;
+  border: 1px solid rgba(231, 194, 120, 0.42);
+  background: rgba(12, 10, 22, 0.86);
+  backdrop-filter: blur(8px);
+  min-width: 196px;
+}
+
+.loot-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.65rem;
+  font-size: 0.76rem;
+  margin-bottom: 0.25rem;
+}
+
+.dungeon-door-btn {
+  position: absolute;
+  z-index: 12;
+  padding: 0.45rem 0.9rem;
+  border-radius: 999px;
+  border: 1.5px solid #fde68a;
+  background: linear-gradient(135deg, rgba(124, 58, 237, 0.9), rgba(217, 119, 6, 0.88));
+  color: #fffbeb;
+  font-weight: 700;
+  font-size: 0.82rem;
+  cursor: pointer;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55);
+}
+
+.dungeon-door-btn.is-north { top: 84px; left: 50%; transform: translateX(-50%); }
+.dungeon-door-btn.is-south { bottom: 92px; left: 50%; transform: translateX(-50%); }
+.dungeon-door-btn.is-west { left: 18px; top: 50%; transform: translateY(-50%); }
+.dungeon-door-btn.is-east { right: 18px; top: 50%; transform: translateY(-50%); }
+
+/* 4-Nation World Map Visual Card */
+.world-map-visual-card {
+  border-radius: 10px;
+  border: 1px solid rgba(231, 194, 120, 0.45);
+  overflow: hidden;
+  background: rgba(12, 10, 22, 0.9);
+  margin-bottom: 0.6rem;
+}
+
+.world-map-header {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.45rem 0.7rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #fde68a;
+  border-bottom: 1px solid var(--rule);
+}
+
+.world-map-canvas {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background-size: cover;
+  background-position: center;
+}
+
+.world-map-dot {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.22rem 0.5rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  background: rgba(15, 12, 28, 0.86);
+  color: #f8fafc;
+  font-size: 0.68rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.world-map-dot.is-city {
+  border-color: #fb7185;
+  background: rgba(136, 19, 55, 0.88);
+  color: #ffe4e6;
+}
+
+.world-map-dot.is-current {
+  border-color: #fde68a;
+  background: #fde68a;
+  color: #140f1f;
+}
+
+/* Fix Dungeon3D full-bleed WebGL canvas & bottom HUD positioning */
+.dungeon-stage {
+  position: relative;
+  width: 100%;
+  height: calc(100vh - 54px);
+  overflow: hidden;
+  background: #0c0a14;
+}
+
+.dungeon-canvas-mount {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+}
+
+.dungeon-canvas-mount canvas {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+}
+
+.dungeon-bottom-hud {
+  position: absolute;
+  left: 18px;
+  right: 18px;
+  bottom: 18px;
+  z-index: 12;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  pointer-events: none;
+}
+
+.dungeon-bottom-hud .dpad-cluster,
+.dungeon-bottom-hud .skill-bar {
+  pointer-events: auto;
+}
+
+.dungeon-bottom-hud .dpad-cluster {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.dungeon-bottom-hud .dpad-mid {
+  display: flex;
+  gap: 4px;
+}
+
+.dungeon-bottom-hud .skill-bar {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.dungeon-hp-box {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.4rem 0.85rem;
+  border-radius: 999px;
+  border: 1px solid rgba(231, 194, 120, 0.42);
+  background: rgba(12, 10, 22, 0.86);
+}
+
+.dungeon-hp-box .hp-track {
+  width: 150px;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+
+.dungeon-hp-box .hp-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #fb7185, #f43f5e);
+}
