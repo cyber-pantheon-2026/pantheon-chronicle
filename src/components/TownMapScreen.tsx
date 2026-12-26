@@ -18,6 +18,8 @@ interface TownMapScreenProps {
   t: Translations;
   locale: Locale;
   save: SaveState;
+  hopKey: number;
+  onTapStandee: () => void;
   toast: string | null;
   onReturnHome: () => void;
   onOpenQuests: () => void;
@@ -71,6 +73,8 @@ interface MapPinDef {
 export const TownMapScreen: React.FC<TownMapScreenProps> = ({
   t,
   save,
+  hopKey,
+  onTapStandee,
   toast,
   onReturnHome,
   onOpenQuests,
@@ -196,13 +200,22 @@ export const TownMapScreen: React.FC<TownMapScreenProps> = ({
         </button>
       </div>
 
-      {/* Left Side Large Breathing Standee (22-28% width, grounded!) */}
+      {/* Left Side Visual Novel Large Interactive Standee */}
       <div className="town-map-standee-wrap">
-        <img
-          src={`./assets/standees/${save.apostle}.webp`}
-          alt={t.apostleNames[save.apostle]}
-          className="town-map-standee breathing-standee"
-        />
+        <button
+          type="button"
+          className="standee-tap-btn vn-standee-btn"
+          onClick={onTapStandee}
+          aria-label={t.apostleNames[save.apostle]}
+          data-testid="town-standee-btn"
+        >
+          <img
+            key={hopKey}
+            src={`./assets/standees/${save.apostle}.webp`}
+            alt={t.apostleNames[save.apostle]}
+            className={`town-map-standee breathing-standee${hopKey > 0 ? ' standee-hop' : ''}`}
+          />
+        </button>
       </div>
 
       {/* Interactive Glowing Map Pins Layer (Desktop positioned / Mobile clean grid) */}

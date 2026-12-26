@@ -33,6 +33,8 @@ interface TownFacilityScreenProps {
   t: Translations;
   locale: Locale;
   save: SaveState;
+  hopKey: number;
+  onTapStandee: () => void;
   toast: string | null;
   onBackToMap: () => void;
   onSelectClass: (cls: Exclude<ClassId, 'unassigned'>) => void;
@@ -56,6 +58,8 @@ export const TownFacilityScreen: React.FC<TownFacilityScreenProps> = ({
   t,
   locale,
   save,
+  hopKey,
+  onTapStandee,
   toast,
   onBackToMap,
   onSelectClass,
@@ -126,11 +130,20 @@ export const TownFacilityScreen: React.FC<TownFacilityScreenProps> = ({
       {/* Full-Screen 2-Column Editorial Layout: Left Standee + Right Dedicated Facility Content */}
       <div className="facility-body-grid">
         <div className="facility-standee-col">
-          <img
-            src={`./assets/standees/${save.apostle}.webp`}
-            alt={t.apostleNames[save.apostle]}
-            className="facility-standee breathing-standee"
-          />
+          <button
+            type="button"
+            className="standee-tap-btn vn-standee-btn"
+            onClick={onTapStandee}
+            aria-label={t.apostleNames[save.apostle]}
+            data-testid="facility-standee-btn"
+          >
+            <img
+              key={hopKey}
+              src={`./assets/standees/${save.apostle}.webp`}
+              alt={t.apostleNames[save.apostle]}
+              className={`facility-standee breathing-standee${hopKey > 0 ? ' standee-hop' : ''}`}
+            />
+          </button>
         </div>
 
         <div className="glass-panel facility-main-panel">

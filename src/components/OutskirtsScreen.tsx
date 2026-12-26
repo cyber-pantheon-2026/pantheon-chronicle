@@ -8,6 +8,8 @@ interface OutskirtsScreenProps {
   t: Translations;
   locale: Locale;
   save: SaveState;
+  hopKey: number;
+  onTapStandee: () => void;
   toast: string | null;
   onBackToTownMap: () => void;
   onEnterDungeon: () => void;
@@ -17,6 +19,8 @@ interface OutskirtsScreenProps {
 export const OutskirtsScreen: React.FC<OutskirtsScreenProps> = ({
   t,
   save,
+  hopKey,
+  onTapStandee,
   toast,
   onBackToTownMap,
   onEnterDungeon,
@@ -58,11 +62,20 @@ export const OutskirtsScreen: React.FC<OutskirtsScreenProps> = ({
 
       <div className="facility-body-grid">
         <div className="facility-standee-col">
-          <img
-            src={`./assets/standees/${save.apostle}.webp`}
-            alt={t.apostleNames[save.apostle]}
-            className="facility-standee breathing-standee"
-          />
+          <button
+            type="button"
+            className="standee-tap-btn vn-standee-btn"
+            onClick={onTapStandee}
+            aria-label={t.apostleNames[save.apostle]}
+            data-testid="outskirts-standee-btn"
+          >
+            <img
+              key={hopKey}
+              src={`./assets/standees/${save.apostle}.webp`}
+              alt={t.apostleNames[save.apostle]}
+              className={`facility-standee breathing-standee${hopKey > 0 ? ' standee-hop' : ''}`}
+            />
+          </button>
         </div>
 
         <div className="glass-panel facility-main-panel">

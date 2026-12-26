@@ -17,6 +17,7 @@ import {
 import { TRANSLATIONS } from './i18n';
 import { createInitialSave, EquipItemDef, HOUSE_TIERS, JobDef, RecipeDef } from './data/gameData';
 import { QuestDef } from './data/quests';
+import { DialogueContext, getDialogueLines } from './data/dialogue';
 import { clearLocalSave, loadLocalSave, persistLocalSave } from './engine/cloudSave';
 import { bgm } from './engine/audio';
 import { CreatorScreen } from './components/CreatorScreen';
@@ -29,6 +30,7 @@ import { ActivityTheaterModal } from './components/ActivityTheaterModal';
 import { QuestLogModal } from './components/QuestLogModal';
 import { CgGalleryModal } from './components/CgGalleryModal';
 import { CloudSaveModal } from './components/CloudSaveModal';
+import { VnDialogueBox } from './components/VnDialogueBox';
 
 const LOCALE_KEY = 'cp-chronicle-locale';
 
@@ -61,8 +63,32 @@ export default function App() {
   const [cgOpen, setCgOpen] = useState(false);
   const [cloudOpen, setCloudOpen] = useState(false);
   const [newGameConfirm, setNewGameConfirm] = useState(false);
+  const [vnText, setVnText] = useState<string | null>(null);
+  const [vnLineIdx, setVnLineIdx] = useState(0);
+  const [standeeHopKey, setStandeeHopKey] = useState(0);
 
   const t = TRANSLATIONS[locale];
+
+  // Auto-dismiss VN dialogue after 5.5s of inactivity
+  useEffect(() => {
+    if (!vnText) return;
+    const id = setTimeout(() => setVnText(null), 5500);
+    return () => clearTimeout(id);
+  }, [vnText, standeeHopKey]);
+
+  // Clear stale VN dialogue on scene transition
+  useEffect(() => {
+    setVnText(null);
+  }, [screen]);
+
+  const handleTapStandee = (context: DialogueContext) => {
+    if (!save) return;
+    const lines = getDialogueLines(save.apostle, context, locale);
+    const nextIdx = (vnLineIdx + 1) % lines.length;
+    setVnLineIdx(nextIdx);
+    setVnText(lines[nextIdx]);
+    setStandeeHopKey((k) => k + 1);
+  };
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -702,6 +728,8 @@ export default function App() {
             t={t}
             locale={locale}
             save={save}
+            hopKey={standeeHopKey}
+            onTapStandee={() => handleTapStandee('home')}
             onRest={handleRest}
             onUpgradeHouse={handleUpgradeHouse}
             onOpenQuests={() => setQuestsOpen(true)}
@@ -719,6 +747,8 @@ export default function App() {
             t={t}
             locale={locale}
             save={save}
+            hopKey={standeeHopKey}
+            onTapStandee={() => handleTapStandee('town_map')}
             toast={toast}
             onReturnHome={() => {
               setSave({ ...save, location: 'home' });
@@ -741,6 +771,8 @@ export default function App() {
             t={t}
             locale={locale}
             save={save}
+            hopKey={standeeHopKey}
+            onTapStandee={() => handleTapStandee(activeFacility)}
             toast={toast}
             onBackToMap={() => setScreen('town_map')}
             onSelectClass={handleSelectClass}
@@ -761,6 +793,8 @@ export default function App() {
             t={t}
             locale={locale}
             save={save}
+            hopKey={standeeHopKey}
+            onTapStandee={() => handleTapStandee('outskirts')}
             toast={toast}
             onBackToTownMap={() => {
               setSave({ ...save, location: 'town_map' });
@@ -775,6 +809,16 @@ export default function App() {
           <Dungeon3D t={t} save={save} onExit={handleDungeonExit} />
         )}
       </main>
+
+      {vnText && save && screen !== 'creator' && screen !== 'dungeon' && !theater && (
+        <VnDialogueBox
+          t={t}
+          locale={locale}
+          apostle={save.apostle}
+          text={vnText}
+          onDismiss={() => setVnText(null)}
+        />
+      )}
 
       {theater && save && (
         <ActivityTheaterModal

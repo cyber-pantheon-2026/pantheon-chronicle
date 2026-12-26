@@ -1,21 +1,22 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
   Coffee,
   Compass,
   Home as HomeIcon,
   Image as ImageIcon,
   ScrollText,
-  Sparkles,
 } from 'lucide-react';
 import { Locale, SaveState } from '../types';
 import { Translations } from '../i18n';
-import { APOSTLES, HOUSE_TIERS } from '../data/gameData';
+import { HOUSE_TIERS } from '../data/gameData';
 import { MAIN_QUESTS } from '../data/quests';
 
 interface HomeScreenProps {
   t: Translations;
   locale: Locale;
   save: SaveState;
+  hopKey: number;
+  onTapStandee: () => void;
   onRest: () => void;
   onUpgradeHouse: () => void;
   onOpenQuests: () => void;
@@ -28,6 +29,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   t,
   locale,
   save,
+  hopKey,
+  onTapStandee,
   onRest,
   onUpgradeHouse,
   onOpenQuests,
@@ -35,21 +38,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onGoTown,
   toast,
 }) => {
-  const [chatIdx, setChatIdx] = useState(0);
-  const [chatOpen, setChatOpen] = useState(true);
-
-  const apostleDef = APOSTLES.find((a) => a.id === save.apostle) || APOSTLES[0];
-  const lines = apostleDef.chatLines[locale];
   const currentHouse = HOUSE_TIERS.find((h) => h.tier === save.houseTier) || HOUSE_TIERS[0];
   const nextHouse = HOUSE_TIERS.find((h) => h.tier === save.houseTier + 1) || null;
 
   const activeMainCount = save.mainQuestIndex < MAIN_QUESTS.length ? 1 : 0;
   const activeSideCount = save.acceptedSideQuests.filter((id) => !save.claimedSideQuests.includes(id)).length;
-
-  const handleTapStandee = () => {
-    setChatIdx((prev) => (prev + 1) % lines.length);
-    setChatOpen(true);
-  };
 
   return (
     <section className={`scene-stage home-stage time-${save.timeOfDay}`} data-testid="home-screen">
@@ -142,25 +135,20 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         </div>
       </aside>
 
-      {/* Center Large Grounded Breathing Standee (NO tap hint pill!) */}
+      {/* Center Large Grounded Breathing Standee (triggers bottom VN Dialogue Panel!) */}
       <div className="home-center-stage">
-        {chatOpen && (
-          <div className="home-speech-bubble" data-testid="home-speech-bubble">
-            <Sparkles size={14} />
-            <span>{lines[chatIdx]}</span>
-          </div>
-        )}
         <button
           type="button"
           className="standee-tap-btn"
-          onClick={handleTapStandee}
+          onClick={onTapStandee}
           aria-label={t.apostleNames[save.apostle]}
           data-testid="home-standee-btn"
         >
           <img
+            key={hopKey}
             src={`./assets/standees/${save.apostle}.webp`}
             alt={t.apostleNames[save.apostle]}
-            className="home-standee breathing-standee"
+            className={`home-standee breathing-standee${hopKey > 0 ? ' standee-hop' : ''}`}
           />
         </button>
       </div>
