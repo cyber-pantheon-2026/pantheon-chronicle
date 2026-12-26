@@ -136,11 +136,11 @@ func _build_ui() -> void:
 	_arena.gui_input.connect(_on_arena_input)
 	add_child(_arena)
 
-	# Top Battle Header
+	# Top Battle Header (Walnut Wood & Gold Trim)
 	var top_bar: PanelContainer = PanelContainer.new()
-	top_bar.position = Vector2(16, 12)
-	top_bar.size = Vector2(1248, 52)
-	top_bar.add_theme_stylebox_override("panel", UITheme.make_panel(Color(0.08, 0.06, 0.13, 0.90), UITheme.CRIMSON, 10, 8))
+	top_bar.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	top_bar.offset_left = 16; top_bar.offset_right = -16; top_bar.offset_top = 12; top_bar.offset_bottom = 64
+	top_bar.add_theme_stylebox_override("panel", UITheme.make_wood_bar(12))
 	add_child(top_bar)
 
 	var th: HBoxContainer = HBoxContainer.new()
@@ -150,12 +150,12 @@ func _build_ui() -> void:
 	var ttl: Label = Label.new()
 	ttl.text = battle_title if battle_title != "" else I18n.tf("battle_dungeon_title", [GameState.dungeon_floor])
 	ttl.add_theme_font_size_override("font_size", 18)
-	ttl.add_theme_color_override("font_color", UITheme.GOLD)
+	ttl.add_theme_color_override("font_color", UITheme.GOLD_BRIGHT)
 	th.add_child(ttl)
 
 	_hud_hp_lbl = Label.new()
 	_hud_hp_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_hud_hp_lbl.add_theme_color_override("font_color", UITheme.CYAN)
+	_hud_hp_lbl.add_theme_color_override("font_color", UITheme.PARCHMENT)
 	th.add_child(_hud_hp_lbl)
 
 	var ret_btn: Button = Button.new()
@@ -168,11 +168,11 @@ func _build_ui() -> void:
 	)
 	th.add_child(ret_btn)
 
-	# Bottom Action Bar
+	# Bottom Action Bar (Warm Parchment & Wood Frame)
 	var bot_bar: PanelContainer = PanelContainer.new()
-	bot_bar.position = Vector2(16, 618)
-	bot_bar.size = Vector2(1248, 88)
-	bot_bar.add_theme_stylebox_override("panel", UITheme.make_panel(Color(0.08, 0.06, 0.13, 0.92), UITheme.GOLD_DIM, 10, 10))
+	bot_bar.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	bot_bar.offset_left = 16; bot_bar.offset_right = -16; bot_bar.offset_top = -102; bot_bar.offset_bottom = -12
+	bot_bar.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.PARCHMENT, UITheme.WOOD_FRAME, 10, 10))
 	add_child(bot_bar)
 
 	var bv: VBoxContainer = VBoxContainer.new()
@@ -218,9 +218,9 @@ func _build_ui() -> void:
 	# Result Overlay Panel (hidden until battle ends)
 	_result_panel = PanelContainer.new()
 	_result_panel.visible = false
-	_result_panel.position = Vector2(360, 230)
-	_result_panel.size = Vector2(560, 210)
-	_result_panel.add_theme_stylebox_override("panel", UITheme.make_panel(Color(0.09, 0.07, 0.16, 0.98), UITheme.GOLD, 14, 22))
+	_result_panel.set_anchors_preset(Control.PRESET_CENTER)
+	_result_panel.offset_left = -280; _result_panel.offset_right = 280; _result_panel.offset_top = -110; _result_panel.offset_bottom = 110
+	_result_panel.add_theme_stylebox_override("panel", UITheme.make_panel(UITheme.PARCHMENT, UITheme.WOOD_FRAME, 14, 22))
 	add_child(_result_panel)
 
 	var rv: VBoxContainer = VBoxContainer.new()
@@ -300,10 +300,11 @@ func _process(delta: float) -> void:
 			popups.remove_at(i)
 
 	if _hud_hp_lbl:
-		_hud_hp_lbl.text = "%s: %d/%d   %s: %d/%d   Allies: %d   Enemies: %d" % [
+		_hud_hp_lbl.text = "%s: %d/%d   %s: %d/%d   %s: %d   %s: %d" % [
 			I18n.t("lbl_hp"), player_hp, player_max_hp,
 			I18n.t("lbl_mp"), player_mp, player_max_mp,
-			allies.size(), enemies.size()
+			I18n.t("lbl_allies"), allies.size(),
+			I18n.t("lbl_enemies"), enemies.size()
 		]
 	if _hud_s1_btn:
 		_hud_s1_btn.disabled = s1_cd > 0.0 or player_mp < 15 or battle_over
@@ -578,10 +579,10 @@ func _draw_arena() -> void:
 			if shield_timer > 0.0:
 				c.draw_arc(player_pos, 34.0, 0.0, TAU, 32, UITheme.CYAN, 3.0)
 			if player_tex:
-				c.draw_texture_rect(player_tex, Rect2(player_pos - Vector2(28, 36), Vector2(56, 56)), false)
+				c.draw_texture_rect(player_tex, Rect2(player_pos - Vector2(38, 52), Vector2(76, 76)), false)
 			else:
-				c.draw_circle(player_pos, 20.0, UITheme.GOLD)
-			_draw_hp_bar(c, player_pos + Vector2(-24, -44), 48.0, float(player_hp) / float(player_max_hp), UITheme.EMERALD)
+				c.draw_circle(player_pos, 22.0, UITheme.GOLD)
+			_draw_hp_bar(c, player_pos + Vector2(-28, -58), 56.0, float(player_hp) / float(player_max_hp), UITheme.EMERALD)
 		elif kind == "ally":
 			var a: Dictionary = item["ref"]
 			var ap: Vector2 = a["pos"]

@@ -11,18 +11,18 @@ func _ready() -> void:
 		p.volume_db = -8.0
 		add_child(p)
 		_players.append(p)
-	_streams["click"] = _make_tone(640.0, 880.0, 0.055, 0.25)
-	_streams["coin"] = _make_tone(920.0, 1480.0, 0.14, 0.30)
-	_streams["slash"] = _make_tone(420.0, 140.0, 0.09, 0.32)
-	_streams["magic"] = _make_tone(520.0, 1180.0, 0.20, 0.30)
-	_streams["heal"] = _make_tone(440.0, 880.0, 0.22, 0.28)
-	_streams["hit"] = _make_tone(180.0, 75.0, 0.10, 0.35)
-	_streams["victory"] = _make_tone(523.25, 1046.5, 0.32, 0.32)
+	_streams["click"] = _make_tone(640.0, 880.0, 0.055, 0.22)
+	_streams["coin"] = _make_tone(920.0, 1480.0, 0.14, 0.26)
+	_streams["tick"] = _make_tone(520.0, 620.0, 0.04, 0.12)
+	_streams["great"] = _make_tone(659.25, 1318.5, 0.36, 0.30)
+	_streams["slash"] = _make_tone(420.0, 140.0, 0.09, 0.30)
+	_streams["magic"] = _make_tone(520.0, 1180.0, 0.20, 0.28)
+	_streams["heal"] = _make_tone(440.0, 880.0, 0.22, 0.26)
+	_streams["hit"] = _make_tone(180.0, 75.0, 0.10, 0.32)
+	_streams["victory"] = _make_tone(523.25, 1046.5, 0.32, 0.30)
 
 func play(sfx_name: String) -> void:
-	if muted:
-		return
-	if not _streams.has(sfx_name):
+	if muted or not _streams.has(sfx_name):
 		return
 	var p: AudioStreamPlayer = _players[_next_player]
 	_next_player = (_next_player + 1) % _players.size()
@@ -36,11 +36,11 @@ func _make_tone(f0: float, f1: float, duration: float, amp: float) -> AudioStrea
 	data.resize(count * 2)
 	var phase: float = 0.0
 	for i in range(count):
-		var u: float = float(i) / max(1.0, float(count))
+		var u: float = float(i) / maxf(1.0, float(count))
 		var freq: float = lerpf(f0, f1, u)
 		phase += TAU * freq / float(sample_rate)
-		var env: float = (1.0 - u) * minf(1.0, u * 18.0)
-		var sample_val: float = sin(phase) * amp * env
+		var env: float = (1.0 - u) * minf(1.0, u * 20.0)
+		var sample_val: float = (sin(phase) * 0.8 + sin(phase * 2.0) * 0.2) * amp * env
 		var s16: int = clampi(int(sample_val * 32767.0), -32768, 32767)
 		data[i * 2] = s16 & 0xFF
 		data[i * 2 + 1] = (s16 >> 8) & 0xFF

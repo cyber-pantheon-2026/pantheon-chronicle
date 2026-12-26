@@ -1,55 +1,132 @@
 class_name UITheme
 extends RefCounted
 
-const BG_VOID := Color(0.055, 0.043, 0.086, 1.0)
-const BG_PANEL := Color(0.105, 0.082, 0.165, 0.95)
-const BG_CARD := Color(0.145, 0.112, 0.220, 0.94)
-const GOLD := Color(0.95, 0.78, 0.42, 1.0)
-const GOLD_DIM := Color(0.65, 0.51, 0.26, 0.65)
-const CYAN := Color(0.32, 0.90, 0.98, 1.0)
-const CRIMSON := Color(0.92, 0.28, 0.44, 1.0)
-const EMERALD := Color(0.24, 0.84, 0.56, 1.0)
-const TEXT_MAIN := Color(0.96, 0.94, 0.89, 1.0)
-const TEXT_SUB := Color(0.76, 0.74, 0.84, 1.0)
+# Princess Maker 4 Warm Fantasy Parchment & Gold-Trimmed Walnut Wood Palette
+const BG_WOOD_DEEP := Color(0.15, 0.095, 0.062, 1.0)
+const WOOD_FRAME := Color(0.35, 0.22, 0.14, 0.98)
+const WOOD_LIGHT := Color(0.50, 0.33, 0.20, 0.96)
+const PARCHMENT := Color(0.965, 0.925, 0.825, 0.95)
+const PARCHMENT_CARD := Color(0.935, 0.875, 0.745, 0.96)
+const PARCHMENT_SOFT := Color(0.975, 0.945, 0.875, 0.92)
+const PARCHMENT_DARK := Color(0.84, 0.745, 0.565, 0.96)
+const GOLD := Color(0.82, 0.60, 0.20, 1.0)
+const GOLD_BRIGHT := Color(0.96, 0.79, 0.36, 1.0)
+const GOLD_DIM := Color(0.64, 0.47, 0.20, 0.85)
+const INK := Color(0.22, 0.13, 0.08, 1.0)
+const INK_SOFT := Color(0.42, 0.28, 0.18, 1.0)
+const EMERALD := Color(0.18, 0.56, 0.36, 1.0)
+const EMERALD_LIGHT := Color(0.28, 0.72, 0.46, 1.0)
+const SAPPHIRE := Color(0.20, 0.46, 0.72, 1.0)
+const CYAN := Color(0.18, 0.56, 0.68, 1.0)
+const CRIMSON := Color(0.74, 0.18, 0.24, 1.0)
+const AMBER := Color(0.80, 0.48, 0.14, 1.0)
 
-static func make_panel(bg: Color = BG_PANEL, border: Color = GOLD_DIM, radius: int = 10, pad: int = 12) -> StyleBoxFlat:
+# Back-compat aliases used across views
+const BG_VOID := BG_WOOD_DEEP
+const BG_PANEL := PARCHMENT
+const BG_CARD := PARCHMENT_CARD
+const TEXT_MAIN := INK
+const TEXT_SUB := INK_SOFT
+
+static var _shared_theme: Theme = null
+
+static func make_panel(bg: Color = PARCHMENT, border: Color = WOOD_FRAME, radius: int = 10, pad: int = 12) -> StyleBoxFlat:
 	var sb: StyleBoxFlat = StyleBoxFlat.new()
 	sb.bg_color = bg
 	sb.border_color = border
-	sb.set_border_width_all(2)
+	sb.set_border_width_all(3)
+	sb.border_width_top = 3
+	sb.border_width_bottom = 4
 	sb.set_corner_radius_all(radius)
+	sb.shadow_color = Color(0.08, 0.04, 0.02, 0.36)
+	sb.shadow_size = 8
+	sb.shadow_offset = Vector2(0, 4)
 	sb.content_margin_left = pad
 	sb.content_margin_right = pad
 	sb.content_margin_top = pad
 	sb.content_margin_bottom = pad
 	return sb
 
-static func make_button_style(bg: Color, border: Color, radius: int = 8) -> StyleBoxFlat:
+static func make_wood_bar(pad: int = 10) -> StyleBoxFlat:
+	var sb: StyleBoxFlat = StyleBoxFlat.new()
+	sb.bg_color = Color(0.24, 0.15, 0.095, 0.94)
+	sb.border_color = GOLD_BRIGHT
+	sb.set_border_width_all(2)
+	sb.border_width_bottom = 3
+	sb.set_corner_radius_all(8)
+	sb.shadow_color = Color(0.05, 0.02, 0.01, 0.45)
+	sb.shadow_size = 6
+	sb.shadow_offset = Vector2(0, 3)
+	sb.content_margin_left = pad
+	sb.content_margin_right = pad
+	sb.content_margin_top = 7
+	sb.content_margin_bottom = 7
+	return sb
+
+static func make_bubble() -> StyleBoxFlat:
+	var sb: StyleBoxFlat = StyleBoxFlat.new()
+	sb.bg_color = Color(1.0, 0.985, 0.94, 0.96)
+	sb.border_color = GOLD
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(14)
+	sb.shadow_color = Color(0.12, 0.06, 0.02, 0.28)
+	sb.shadow_size = 6
+	sb.shadow_offset = Vector2(0, 3)
+	sb.content_margin_left = 14
+	sb.content_margin_right = 14
+	sb.content_margin_top = 9
+	sb.content_margin_bottom = 9
+	return sb
+
+static func make_btn_box(bg: Color, border: Color, radius: int = 8) -> StyleBoxFlat:
 	var sb: StyleBoxFlat = StyleBoxFlat.new()
 	sb.bg_color = bg
 	sb.border_color = border
 	sb.set_border_width_all(2)
+	sb.border_width_bottom = 3
 	sb.set_corner_radius_all(radius)
+	sb.shadow_color = Color(0.10, 0.05, 0.02, 0.22)
+	sb.shadow_size = 3
+	sb.shadow_offset = Vector2(0, 2)
 	sb.content_margin_left = 12
 	sb.content_margin_right = 12
-	sb.content_margin_top = 8
-	sb.content_margin_bottom = 8
+	sb.content_margin_top = 7
+	sb.content_margin_bottom = 7
 	return sb
 
 static func style_button(btn: Button, accent: Color = GOLD, primary: bool = false) -> void:
-	var base_bg: Color = accent.darkened(0.62) if primary else Color(0.14, 0.11, 0.22, 0.95)
-	var hover_bg: Color = accent.darkened(0.45) if primary else Color(0.20, 0.16, 0.31, 0.98)
-	var pressed_bg: Color = accent.darkened(0.72)
-	var disabled_bg: Color = Color(0.11, 0.10, 0.15, 0.65)
-	btn.add_theme_stylebox_override("normal", make_button_style(base_bg, accent if primary else GOLD_DIM))
-	btn.add_theme_stylebox_override("hover", make_button_style(hover_bg, accent))
-	btn.add_theme_stylebox_override("pressed", make_button_style(pressed_bg, accent.lightened(0.2)))
-	btn.add_theme_stylebox_override("disabled", make_button_style(disabled_bg, Color(0.32, 0.30, 0.38, 0.5)))
-	btn.add_theme_color_override("font_color", TEXT_MAIN)
-	btn.add_theme_color_override("font_hover_color", Color.WHITE)
-	btn.add_theme_color_override("font_disabled_color", Color(0.55, 0.53, 0.60, 0.8))
+	if primary:
+		var n_bg: Color = accent.darkened(0.08)
+		var h_bg: Color = accent.lightened(0.10)
+		var p_bg: Color = accent.darkened(0.24)
+		var d_bg: Color = Color(0.76, 0.70, 0.60, 0.65)
+		btn.add_theme_stylebox_override("normal", make_btn_box(n_bg, Color(0.98, 0.88, 0.62, 0.95)))
+		btn.add_theme_stylebox_override("hover", make_btn_box(h_bg, Color(1.0, 0.94, 0.72)))
+		btn.add_theme_stylebox_override("pressed", make_btn_box(p_bg, WOOD_FRAME))
+		btn.add_theme_stylebox_override("disabled", make_btn_box(d_bg, Color(0.56, 0.48, 0.38, 0.5)))
+		btn.add_theme_color_override("font_color", Color(1.0, 0.98, 0.94))
+		btn.add_theme_color_override("font_hover_color", Color.WHITE)
+		btn.add_theme_color_override("font_pressed_color", GOLD_BRIGHT)
+		btn.add_theme_color_override("font_disabled_color", Color(0.42, 0.34, 0.26, 0.78))
+		btn.add_theme_color_override("font_outline_color", Color(0.16, 0.08, 0.03, 0.65))
+		btn.add_theme_constant_override("outline_size", 2)
+	else:
+		var n_bg2: Color = Color(0.955, 0.905, 0.79, 0.96)
+		var h_bg2: Color = Color(0.99, 0.955, 0.865, 1.0)
+		var p_bg2: Color = Color(0.86, 0.77, 0.60, 0.98)
+		var d_bg2: Color = Color(0.84, 0.79, 0.70, 0.62)
+		btn.add_theme_stylebox_override("normal", make_btn_box(n_bg2, accent.darkened(0.18)))
+		btn.add_theme_stylebox_override("hover", make_btn_box(h_bg2, accent))
+		btn.add_theme_stylebox_override("pressed", make_btn_box(p_bg2, WOOD_FRAME))
+		btn.add_theme_stylebox_override("disabled", make_btn_box(d_bg2, Color(0.60, 0.52, 0.42, 0.45)))
+		btn.add_theme_color_override("font_color", INK)
+		btn.add_theme_color_override("font_hover_color", Color(0.12, 0.06, 0.02))
+		btn.add_theme_color_override("font_pressed_color", WOOD_FRAME)
+		btn.add_theme_color_override("font_disabled_color", Color(0.50, 0.42, 0.34, 0.78))
 
 static func create_theme() -> Theme:
+	if _shared_theme:
+		return _shared_theme
 	var theme: Theme = Theme.new()
 	var latin_font: FontFile = load("res://assets/fonts/LatinSans.ttf")
 	var cjk_font: FontFile = load("res://assets/fonts/DroidSansFallbackFull.ttf")
@@ -59,6 +136,7 @@ static func create_theme() -> Theme:
 	elif cjk_font:
 		theme.default_font = cjk_font
 	theme.default_font_size = 15
-	theme.set_color("font_color", "Label", TEXT_MAIN)
+	theme.set_color("font_color", "Label", INK)
 	theme.set_stylebox("panel", "PanelContainer", make_panel())
-	return theme
+	_shared_theme = theme
+	return _shared_theme

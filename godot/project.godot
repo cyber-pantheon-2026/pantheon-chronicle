@@ -1,5 +1,5 @@
 ; Engine configuration file.
-; Generated for Pantheon Chronicle (Godot 4.8 Web gl_compatibility)
+; Pantheon Chronicle — Godot 4.8 Princess Maker 4 Fantasy Raising Sim & 2.5D RPG
 
 config_version=5
 
@@ -20,6 +20,7 @@ AudioSynth="*res://scripts/AudioSynth.gd"
 
 window/size/viewport_width=1280
 window/size/viewport_height=720
+window/dpi/allow_hidpi=true
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 
@@ -27,4 +28,6 @@ window/stretch/aspect="expand"
 
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
-environment/defaults/default_clear_color=Color(0.055, 0.043, 0.086, 1)
+anti_aliasing/quality/msaa_2d=0
+textures/canvas_textures/default_texture_filter=1
+environment/defaults/default_clear_color=Color(0.14, 0.095, 0.068, 1)
