@@ -1,20 +1,25 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { Flame, Heart, LogOut, Shield, Sparkles, Swords } from 'lucide-react';
-import { SaveState } from '../types';
+import { DropId, DungeonRank, SaveState } from '../types';
 import { Translations } from '../i18n';
+import { DUNGEONS, getEffectiveCombatStats } from '../data/gameData';
 
 interface DungeonResult {
   victory: boolean;
+  rank: DungeonRank;
   goldEarned: number;
   fameEarned: number;
   expEarned: number;
   potionsUsed: number;
+  dropId?: DropId;
+  dropQty?: number;
 }
 
 interface Dungeon3DProps {
   t: Translations;
   save: SaveState;
+  rank: DungeonRank;
   onExit: (result: DungeonResult) => void;
 }
 
@@ -84,12 +89,14 @@ function createStoneFloorTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-export const Dungeon3D: React.FC<Dungeon3DProps> = ({ t, save, onExit }) => {
+export const Dungeon3D: React.FC<Dungeon3DProps> = ({ t, save, rank, onExit }) => {
+  const dungeonDef = DUNGEONS.find((d) => d.rank === rank) || DUNGEONS[0];
+  const { totalAtk, totalDef } = getEffectiveCombatStats(save);
   const mountRef = useRef<HTMLDivElement | null>(null);
   const keysRef = useRef<Record<string, boolean>>({});
   const actionQueueRef = useRef<('attack' | 'q' | 'e' | 'potion')[]>([]);
 
-  const maxHp = 100 + save.stats.level * 18 + save.stats.def * 2;
+  const maxHp = 100 + save.stats.level * 18 + totalDef * 2;
   const [hud, setHud] = useState({
     hp: maxHp,
     maxHp,
@@ -134,10 +141,13 @@ export const Dungeon3D: React.FC<Dungeon3DProps> = ({ t, save, onExit }) => {
       // Tier 4 fallback: instant auto-resolve if WebGL is completely unavailable
       const fallbackRes: DungeonResult = {
         victory: true,
-        goldEarned: 180,
-        fameEarned: 14,
-        expEarned: 45,
+        rank,
+        goldEarned: dungeonDef.goldReward,
+        fameEarned: dungeonDef.fameReward,
+        expEarned: dungeonDef.expReward,
         potionsUsed: 0,
+        dropId: dungeonDef.dropId,
+        dropQty: dungeonDef.dropQty,
       };
       outcomeRef.current = fallbackRes;
       setOutcome(fallbackRes);
@@ -302,14 +312,22 @@ export const Dungeon3D: React.FC<Dungeon3DProps> = ({ t, save, onExit }) => {
         );
         m.position.set(Math.cos(angle) * dist, 0.75, Math.sin(angle) * dist);
         scene.add(m);
-        const eHp = 48 + waveNum * 22;
-        enemies.push({ mesh: m, hp: eHp, maxHp: eHp, speed: 2.1 + waveNum * 0.25, atk: 8 + waveNum * 3, atkCd: 0.8, isBoss: false });
+        const eHp = Math.round((48 + waveNum * 22) * dungeonDef.enemyHpMult);
+        enemies.push({
+          mesh: m,
+          hp: eHp,
+          maxHp: eHp,
+          speed: 2.1 + waveNum * 0.25,
+          atk: Math.round((8 + waveNum * 3) * dungeonDef.enemyAtkMult),
+          atkCd: 0.8,
+          isBoss: false,
+        });
       }
       if (waveNum === 3) {
         const boss = new THREE.Mesh(
           new THREE.OctahedronGeometry(1.25, 0),
           new THREE.MeshStandardMaterial({
-            color: 0xf43f5e,
+            color: dungeonDef.accentHex,
             emissive: 0x7f1d1d,
             roughness: 0.3,
             metalness: 0.35,
@@ -317,7 +335,16 @@ export const Dungeon3D: React.FC<Dungeon3DProps> = ({ t, save, onExit }) => {
         );
         boss.position.set(0, 1.35, -6.5);
         scene.add(boss);
-        enemies.push({ mesh: boss, hp: 195, maxHp: 195, speed: 2.35, atk: 16, atkCd: 1.0, isBoss: true });
+        const bossHp = Math.round(195 * dungeonDef.enemyHpMult);
+        enemies.push({
+          mesh: boss,
+          hp: bossHp,
+          maxHp: bossHp,
+          speed: 2.35,
+          atk: Math.round(16 * dungeonDef.enemyAtkMult),
+          atkCd: 1.0,
+          isBoss: true,
+        });
       }
     };
 
@@ -330,7 +357,7 @@ export const Dungeon3D: React.FC<Dungeon3DProps> = ({ t, save, onExit }) => {
     let atkCd = 0;
     let qCd = 0;
     let eCd = 0;
-    const baseAtk = save.stats.atk + Math.round(save.stats.magic * 0.35) + (save.classId === 'unassigned' ? 0 : 8);
+    const baseAtk = totalAtk + Math.round(save.stats.magic * 0.35) + (save.classId === 'unassigned' ? 0 : 8);
 
     const onCanvasClick = () => {
       actionQueueRef.current.push('attack');
@@ -495,6 +522,7 @@ export const Dungeon3D: React.FC<Dungeon3DProps> = ({ t, save, onExit }) => {
         if (hp <= 0) {
           const res: DungeonResult = {
             victory: false,
+            rank,
             goldEarned: 35,
             fameEarned: 3,
             expEarned: 15,
@@ -509,10 +537,13 @@ export const Dungeon3D: React.FC<Dungeon3DProps> = ({ t, save, onExit }) => {
           } else {
             const res: DungeonResult = {
               victory: true,
-              goldEarned: 220 + save.stats.level * 25,
-              fameEarned: 18,
-              expEarned: 60,
+              rank,
+              goldEarned: dungeonDef.goldReward + save.stats.level * 20,
+              fameEarned: dungeonDef.fameReward,
+              expEarned: dungeonDef.expReward,
               potionsUsed,
+              dropId: dungeonDef.dropId,
+              dropQty: dungeonDef.dropQty,
             };
             outcomeRef.current = res;
             setOutcome(res);
@@ -589,6 +620,7 @@ export const Dungeon3D: React.FC<Dungeon3DProps> = ({ t, save, onExit }) => {
           onClick={() =>
             onExit({
               victory: false,
+              rank,
               goldEarned: 20,
               fameEarned: 2,
               expEarned: 10,

@@ -1,10 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { Cloud, RotateCcw, Volume2, VolumeX } from 'lucide-react';
+import { Backpack, Cloud, RotateCcw, Volume2, VolumeX } from 'lucide-react';
 import {
   ActivityTheaterResult,
   ApostleId,
   CgId,
   ClassId,
+  DropId,
+  DungeonRank,
+  EquipSlot,
   Locale,
   MaterialId,
   PartyMember,
@@ -15,7 +18,15 @@ import {
   TownId,
 } from './types';
 import { TRANSLATIONS } from './i18n';
-import { createInitialSave, EquipItemDef, HOUSE_TIERS, JobDef, RecipeDef } from './data/gameData';
+import {
+  createInitialSave,
+  EquipItemDef,
+  HOUSE_TIERS,
+  JobDef,
+  MONSTER_DROPS,
+  RecipeDef,
+  TOWNS,
+} from './data/gameData';
 import { QuestDef } from './data/quests';
 import { DialogueContext, getDialogueLines } from './data/dialogue';
 import { clearLocalSave, loadLocalSave, persistLocalSave } from './engine/cloudSave';
@@ -28,6 +39,7 @@ import { OutskirtsScreen } from './components/OutskirtsScreen';
 import { Dungeon3D } from './components/Dungeon3D';
 import { ActivityTheaterModal } from './components/ActivityTheaterModal';
 import { QuestLogModal } from './components/QuestLogModal';
+import { InventoryModal } from './components/InventoryModal';
 import { CgGalleryModal } from './components/CgGalleryModal';
 import { CloudSaveModal } from './components/CloudSaveModal';
 import { VnDialogueBox } from './components/VnDialogueBox';
@@ -39,7 +51,8 @@ function advanceTime(save: SaveState): { day: number; timeOfDay: SaveState['time
   if (idx < TIME_ORDER.length - 1) {
     return { day: save.day, timeOfDay: TIME_ORDER[idx + 1], passiveGold: 0 };
   }
-  const passiveGold = save.shop.opened ? save.shop.staffCount * 45 : 0;
+  const passiveGold =
+    save.shop.opened && !save.shop.closed ? save.shop.staffCount * 45 * save.shop.branches : 0;
   return { day: save.day + 1, timeOfDay: 'morning', passiveGold };
 }
 
@@ -55,11 +68,13 @@ export default function App() {
     return existing ? existing.location : 'creator';
   });
 
+  const [dungeonRank, setDungeonRank] = useState<DungeonRank>('D');
   const [muted, setMuted] = useState(() => bgm.isMuted());
   const [volume, setVolume] = useState(() => bgm.getVolume());
   const [toast, setToast] = useState<string | null>(null);
   const [theater, setTheater] = useState<ActivityTheaterResult | null>(null);
   const [questsOpen, setQuestsOpen] = useState(false);
+  const [inventoryOpen, setInventoryOpen] = useState(false);
   const [cgOpen, setCgOpen] = useState(false);
   const [cloudOpen, setCloudOpen] = useState(false);
   const [newGameConfirm, setNewGameConfirm] = useState(false);
@@ -69,14 +84,12 @@ export default function App() {
 
   const t = TRANSLATIONS[locale];
 
-  // Auto-dismiss VN dialogue after 5.5s of inactivity
   useEffect(() => {
     if (!vnText) return;
     const id = setTimeout(() => setVnText(null), 5500);
     return () => clearTimeout(id);
   }, [vnText, standeeHopKey]);
 
-  // Clear stale VN dialogue on scene transition
   useEffect(() => {
     setVnText(null);
   }, [screen]);
@@ -131,9 +144,11 @@ export default function App() {
     setScreen('creator');
   };
 
+  const isCurfewBlocked = (s: SaveState) => s.timeOfDay === 'night' || s.stats.fatigue >= 85;
+
   const handleRunJob = (job: JobDef) => {
     if (!save) return;
-    if (save.stats.fatigue >= 90) {
+    if (isCurfewBlocked(save)) {
       showToast(t.tooTired);
       return;
     }
@@ -155,14 +170,7 @@ export default function App() {
           : save.stats[job.statKey] + statGain,
     };
 
-    setSave({
-      ...save,
-      day,
-      timeOfDay,
-      stats: nextStats,
-      jobsCompleted: save.jobsCompleted + 1,
-    });
-
+    setSave({ ...save, day, timeOfDay, stats: nextStats, jobsCompleted: save.jobsCompleted + 1 });
     setTheater({
       title: job.name[locale],
       subtitle: t.townJobsPin,
@@ -176,52 +184,233 @@ export default function App() {
     });
   };
 
-  const handleRest = () => {
+  // Sleeping at owned home ALWAYS transitions to next day Morning!
+  const handleSleepHome = () => {
     if (!save) return;
-    const { day, timeOfDay, passiveGold } = advanceTime(save);
-    const fatigueDrop = 32 + save.houseTier * 6;
+    const localTier = save.ownedHouses[save.town] || 1;
+    const tierDef = HOUSE_TIERS.find((h) => h.tier === localTier) || HOUSE_TIERS[0];
+    const passiveGold =
+      save.shop.opened && !save.shop.closed ? save.shop.staffCount * 45 * save.shop.branches : 0;
+
     setSave({
       ...save,
-      day,
-      timeOfDay,
+      day: save.day + 1,
+      timeOfDay: 'morning',
       stats: {
         ...save.stats,
         stamina: save.stats.maxStamina,
-        fatigue: Math.max(0, save.stats.fatigue - fatigueDrop),
+        fatigue: Math.max(0, save.stats.fatigue - tierDef.sleepFatigueDrop),
         mood: Math.min(100, save.stats.mood + 18),
         gold: save.stats.gold + passiveGold,
       },
     });
     setTheater({
-      title: t.homeRestBtn,
-      subtitle: t.homeTitle,
+      title: tierDef.name[locale],
+      subtitle: t.dayLabel.replace('{d}', String(save.day + 1)),
       lines:
         locale === 'en'
-          ? ['Steeping fragrant starlight tea by the sunlit window…', 'Refreshed and full of energy for the next adventure!']
+          ? ['Sleeping peacefully until dawn in your residence…', 'Good morning! Refreshed and ready for a brand-new day!']
           : locale === 'ja'
-          ? ['窓辺で香り高い星光ティーをゆっくり淹れています…', '疲れがすっきり抜けて元気いっぱいになった！']
-          : ['在窗邊泡上一壺溫熱的星光紅茶，享受片刻悠閒…', '疲勞一掃而空，精神與心情都煥然一新了！'],
+          ? ['自宅のふかふかベッドで翌朝までぐっすり就寝…', 'おはよう！疲れがしっかり抜けて清々しい朝を迎えた！']
+          : ['在溫暖的自宅安心沉睡直到隔日清晨…', '早安！體力全滿，疲勞也大幅消散，迎接全新一天！'],
       isGreatSuccess: true,
       deltas: [
         { label: t.statStamina, value: 'MAX', positive: true },
-        { label: t.statFatigue, value: `-${fatigueDrop}`, positive: true },
-        { label: t.statMood, value: '+18', positive: true },
+        { label: t.statFatigue, value: `-${tierDef.sleepFatigueDrop}`, positive: true },
+        ...(passiveGold > 0 ? [{ label: t.statGold, value: `+${passiveGold} G`, positive: true }] : []),
       ],
     });
   };
 
-  const handleUpgradeHouse = () => {
+  const handleSleepInn = () => {
     if (!save) return;
-    const nextTier = HOUSE_TIERS.find((h) => h.tier === save.houseTier + 1);
+    const townDef = TOWNS.find((tw) => tw.id === save.town) || TOWNS[0];
+    if (save.stats.gold < townDef.innCost) {
+      showToast(t.notEnoughGold);
+      return;
+    }
+    const passiveGold =
+      save.shop.opened && !save.shop.closed ? save.shop.staffCount * 45 * save.shop.branches : 0;
+    setSave({
+      ...save,
+      day: save.day + 1,
+      timeOfDay: 'morning',
+      stats: {
+        ...save.stats,
+        gold: save.stats.gold - townDef.innCost + passiveGold,
+        stamina: save.stats.maxStamina,
+        fatigue: Math.max(0, save.stats.fatigue - 48),
+        mood: Math.min(100, save.stats.mood + 12),
+      },
+    });
+    setTheater({
+      title: locale === 'en' ? 'Town Inn Stay' : locale === 'ja' ? '宿屋に宿泊' : '城鎮旅館住宿',
+      subtitle: t.townNames[save.town],
+      lines:
+        locale === 'en'
+          ? ['Warm soup and a safe bed at the local inn…', 'Slept soundly until morning!']
+          : locale === 'ja'
+          ? ['温かいスープと安心のベッドで宿屋に一泊…', '翌朝までぐっすり眠って元気回復！']
+          : ['在城鎮旅館享用熱湯並安穩入眠…', '一覺睡到隔日清晨，精神飽滿！'],
+      isGreatSuccess: true,
+      deltas: [
+        { label: t.statGold, value: `-${townDef.innCost} G`, positive: false },
+        { label: t.statFatigue, value: '-48', positive: true },
+      ],
+    });
+  };
+
+  // Camping outdoors: FREE, does NOT recover fatigue, 45% Bandit/Monster ambush risk!
+  const handleCampOutdoors = () => {
+    if (!save) return;
+    const ambushed = Math.random() < 0.45;
+    const stolen = ambushed ? Math.min(save.stats.gold, 45) : 0;
+    setSave({
+      ...save,
+      day: save.day + 1,
+      timeOfDay: 'morning',
+      stats: {
+        ...save.stats,
+        gold: save.stats.gold - stolen,
+        stamina: Math.max(25, save.stats.stamina - (ambushed ? 25 : 5)),
+        mood: Math.max(0, save.stats.mood - (ambushed ? 18 : 8)),
+        // Intentionally does NOT recover fatigue!
+      },
+    });
+    setTheater({
+      title: locale === 'en' ? 'Outdoor Camp' : locale === 'ja' ? '野外で野宿' : '野外露宿',
+      subtitle: t.townNames[save.town],
+      lines: ambushed
+        ? locale === 'en'
+          ? ['Shadows crept near the campfire at midnight—bandits ambushed you!', 'Escaped by dawn, but lost gold and got zero rest…']
+          : locale === 'ja'
+          ? ['真夜中の焚き火に盗賊が襲来！必死に応戦して朝を迎えた…', '疲労は全く抜けず、金貨も奪われてしまった…']
+          : ['半夜營火旁竟然遭到盜賊與魔物襲擊！', '勉強撐到天亮，疲勞完全沒有恢復還損失了金幣…']
+        : locale === 'en'
+        ? ['Chilly night air under the stars…', 'Survived until dawn safely, though fatigue did not recover.']
+        : locale === 'ja'
+        ? ['星空の下で冷え込む野宿の一夜…', '無事朝を迎えたが、疲れはほとんど取れなかった。']
+        : ['伴著微涼夜風勉強度過一晚…', '雖然平安迎來清晨，但野外露宿並不會消除疲勞。'],
+      isGreatSuccess: false,
+      deltas: [
+        { label: t.statFatigue, value: '±0', positive: false },
+        ...(stolen > 0 ? [{ label: t.statGold, value: `-${stolen} G`, positive: false }] : []),
+      ],
+    });
+  };
+
+  const handleHomeActivity = (kind: 'cook' | 'train' | 'alchemy') => {
+    if (!save || isCurfewBlocked(save)) {
+      showToast(t.tooTired);
+      return;
+    }
+    const { day, timeOfDay, passiveGold } = advanceTime(save);
+    if (kind === 'cook') {
+      setSave({
+        ...save,
+        day,
+        timeOfDay,
+        stats: {
+          ...save.stats,
+          gold: save.stats.gold + passiveGold,
+          mood: Math.min(100, save.stats.mood + 20),
+          charm: save.stats.charm + 6,
+          stamina: save.stats.maxStamina,
+          fatigue: Math.min(100, save.stats.fatigue + 8),
+        },
+      });
+      setTheater({
+        title: locale === 'en' ? 'Home Cooking' : locale === 'ja' ? '自宅キッチン料理' : '居家烹飪做菜',
+        subtitle: t.homeTitle,
+        lines:
+          locale === 'en'
+            ? ['Simmering aromatic starlight stew in your own kitchen…', 'Delicious! Mood and Charm soared!']
+            : locale === 'ja'
+            ? ['自宅キッチンで特製星光シチューをことこと煮込み中…', '絶品！機嫌と魅力が大きくアップした！']
+            : ['在專屬廚房裡慢火燉煮香氣四溢的星光料理…', '超級美味！心情大好、魅力也隨之提升！'],
+        isGreatSuccess: true,
+        deltas: [
+          { label: t.statCharm, value: '+6', positive: true },
+          { label: t.statMood, value: '+20', positive: true },
+        ],
+      });
+    } else if (kind === 'train') {
+      setSave({
+        ...save,
+        day,
+        timeOfDay,
+        stats: {
+          ...save.stats,
+          gold: save.stats.gold + passiveGold,
+          atk: save.stats.atk + 3,
+          def: save.stats.def + 2,
+          fatigue: Math.min(100, save.stats.fatigue + 16),
+        },
+      });
+      setTheater({
+        title: locale === 'en' ? 'Private Training Yard' : locale === 'ja' ? '個人訓練場' : '個人訓練場特訓',
+        subtitle: t.homeTitle,
+        lines:
+          locale === 'en'
+            ? ['Practicing combat forms in your private courtyard…', 'Attack and Defense grew noticeably stronger!']
+            : locale === 'ja'
+            ? ['自宅の個人訓練場で連撃と防御の型を反復練習…', 'ATKとDEFが着実に強化された！']
+            : ['在自宅專屬訓練場揮汗演練星界戰技…', '基礎攻擊與防禦力紮實成長了！'],
+        isGreatSuccess: true,
+        deltas: [
+          { label: 'ATK', value: '+3', positive: true },
+          { label: 'DEF', value: '+2', positive: true },
+        ],
+      });
+    } else {
+      setSave({
+        ...save,
+        day,
+        timeOfDay,
+        potions: save.potions + 2,
+        stats: {
+          ...save.stats,
+          gold: save.stats.gold + passiveGold,
+          magic: save.stats.magic + 5,
+          fatigue: Math.min(100, save.stats.fatigue + 12),
+        },
+      });
+      setTheater({
+        title: locale === 'en' ? 'Alchemy Lab' : locale === 'ja' ? '錬金術ラボ' : '居家鍊金術實驗室',
+        subtitle: t.homeTitle,
+        lines:
+          locale === 'en'
+            ? ['Distilling shimmering starlight elixirs in your private lab…', 'Brewed 2 fresh Starlight HP Potions!']
+            : locale === 'ja'
+            ? ['自宅の錬金ラボで星露エリクサーを精製中…', '高品質な星露HPポーションを2本完成させた！']
+            : ['在專屬鍊金實驗室蒸餾閃耀星露精華…', '成功煉製 2 瓶免費星露回復藥水，魔力也更精進！'],
+        isGreatSuccess: true,
+        deltas: [
+          { label: t.statPotions, value: '+2', positive: true },
+          { label: t.statMagic, value: '+5', positive: true },
+        ],
+      });
+    }
+  };
+
+  const handleBuyOrUpgradeHouse = () => {
+    if (!save) return;
+    const localTier = save.ownedHouses[save.town] ?? 0;
+    const nextTier = HOUSE_TIERS.find((h) => h.tier === localTier + 1);
     if (!nextTier) return;
     if (save.stats.gold < nextTier.cost) {
       showToast(t.notEnoughGold);
       return;
     }
-    const newMax = 100 + nextTier.maxStaminaBonus;
+    const nextHouses = { ...save.ownedHouses, [save.town]: nextTier.tier };
+    const highestTier = Math.max(...Object.values(nextHouses));
+    const bestTierDef = HOUSE_TIERS.find((h) => h.tier === highestTier) || HOUSE_TIERS[0];
+    const newMax = 100 + bestTierDef.maxStaminaBonus;
+
     setSave({
       ...save,
-      houseTier: nextTier.tier,
+      houseTier: highestTier,
+      ownedHouses: nextHouses,
       stats: {
         ...save.stats,
         gold: save.stats.gold - nextTier.cost,
@@ -230,7 +419,7 @@ export default function App() {
         mood: 100,
       },
     });
-    showToast(`${t.homeUpgradeHouse}: ${nextTier.name[locale]}!`);
+    showToast(`${nextTier.name[locale]} — ${nextTier.perk[locale]}`);
   };
 
   const handleSelectClass = (cls: Exclude<ClassId, 'unassigned'>) => {
@@ -270,6 +459,26 @@ export default function App() {
     if (!save || save.acceptedSideQuests.includes(questId)) return;
     setSave({ ...save, acceptedSideQuests: [...save.acceptedSideQuests, questId] });
     showToast(t.guildQuestAccepted);
+  };
+
+  const handleSellDrop = (dropId: DropId, channel: 'guild' | 'blackmarket') => {
+    if (!save) return;
+    const qty = save.drops[dropId] ?? 0;
+    if (qty <= 0) return;
+    const def = MONSTER_DROPS.find((d) => d.id === dropId);
+    if (!def) return;
+    const payout = channel === 'blackmarket' ? def.blackMarketPrice : def.guildPrice;
+    const fameDelta = channel === 'blackmarket' ? -2 : 1;
+    setSave({
+      ...save,
+      drops: { ...save.drops, [dropId]: qty - 1 },
+      stats: {
+        ...save.stats,
+        gold: save.stats.gold + payout,
+        fame: Math.max(0, save.stats.fame + fameDelta),
+      },
+    });
+    showToast(`+${payout} G`);
   };
 
   const handleClaimQuest = (quest: QuestDef) => {
@@ -326,7 +535,7 @@ export default function App() {
     showToast(`${ally.name} +1`);
   };
 
-  const handleOpenShop = (type: ShopType) => {
+  const handleOpenShop = (type: ShopType, shopName: string) => {
     if (!save) return;
     if (save.stats.gold < 180) {
       showToast(t.notEnoughGold);
@@ -336,12 +545,12 @@ export default function App() {
     const unlockedCgs: CgId[] = firstCg ? [...save.unlockedCgs, 'cg_01'] : save.unlockedCgs;
     setSave({
       ...save,
-      shop: { ...save.shop, opened: true, type },
+      shop: { ...save.shop, opened: true, closed: false, type, name: shopName || t.shopTypeNames[type] },
       unlockedCgs,
       stats: { ...save.stats, gold: save.stats.gold - 180, fame: save.stats.fame + 10 },
     });
     setTheater({
-      title: t.shopTypeNames[type],
+      title: shopName || t.shopTypeNames[type],
       subtitle: t.townShopTitle,
       lines:
         locale === 'en'
@@ -355,22 +564,71 @@ export default function App() {
     });
   };
 
-  const handleRunShopShift = () => {
+  const handleToggleShopClosed = () => {
     if (!save) return;
-    if (save.stats.fatigue >= 90) {
+    setSave({ ...save, shop: { ...save.shop, closed: !save.shop.closed } });
+  };
+
+  const handleExpandShopBranch = () => {
+    if (!save) return;
+    const townDef = TOWNS.find((tw) => tw.id === save.town) || TOWNS[0];
+    if (save.shop.branches >= townDef.maxBranches) return;
+    const cost = 360 + save.shop.branches * 240;
+    if (save.stats.gold < cost) {
+      showToast(t.notEnoughGold);
+      return;
+    }
+    setSave({
+      ...save,
+      shop: { ...save.shop, branches: save.shop.branches + 1, fame: save.shop.fame + 12 },
+      stats: { ...save.stats, gold: save.stats.gold - cost, fame: save.stats.fame + 10 },
+    });
+    showToast(`Branches: ${save.shop.branches + 1}`);
+  };
+
+  const handleJoinMerchantGuild = () => {
+    if (!save || save.shop.joinedMerchantGuild) return;
+    if (save.stats.gold < 120) {
+      showToast(t.notEnoughGold);
+      return;
+    }
+    setSave({
+      ...save,
+      shop: { ...save.shop, joinedMerchantGuild: true, fame: save.shop.fame + 10 },
+      stats: { ...save.stats, gold: save.stats.gold - 120, fame: save.stats.fame + 8 },
+    });
+    showToast(locale === 'en' ? 'Joined Merchants Guild!' : locale === 'ja' ? '商業ギルド加盟完了！' : '已加入商業公會！');
+  };
+
+  const handleRunShopShift = () => {
+    if (!save || isCurfewBlocked(save)) {
       showToast(t.tooTired);
       return;
     }
     const great = Math.random() < 0.38;
-    const rev = Math.round((115 + save.stats.charm * 1.4 + save.shop.staffCount * 35) * (great ? 1.3 : 1));
+    const guildMult = save.shop.joinedMerchantGuild ? 1.15 : 1.0;
+    const opCost = save.shop.staffCount * 18 + save.shop.branches * 25;
+    const gross = Math.round(
+      (115 * save.shop.branches + save.stats.charm * 1.4 + save.shop.staffCount * 42) *
+        (great ? 1.3 : 1) *
+        guildMult
+    );
+    const profit = Math.max(30, gross - opCost);
     const { day, timeOfDay, passiveGold } = advanceTime(save);
+    const nextLog = { day: save.day, revenue: gross, cost: opCost, profit, note: save.shop.name || t.shopTypeNames[save.shop.type] };
+
     setSave({
       ...save,
       day,
       timeOfDay,
+      shop: {
+        ...save.shop,
+        fame: save.shop.fame + 5,
+        revenueLogs: [nextLog, ...save.shop.revenueLogs].slice(0, 8),
+      },
       stats: {
         ...save.stats,
-        gold: save.stats.gold + rev + passiveGold,
+        gold: save.stats.gold + profit + passiveGold,
         fame: save.stats.fame + 5,
         charm: save.stats.charm + 3,
         fatigue: Math.min(100, save.stats.fatigue + 16),
@@ -378,16 +636,16 @@ export default function App() {
     });
     setTheater({
       title: t.shopRunShift,
-      subtitle: t.shopTypeNames[save.shop.type],
+      subtitle: save.shop.name || t.shopTypeNames[save.shop.type],
       lines:
         locale === 'en'
           ? ['Welcoming cheerful townsfolk with warm aromas…', 'The counter stayed busy all shift—registers are ringing!']
           : locale === 'ja'
           ? ['焼きたての香りと笑顔でお客さんをお出迎え中…', '大繁盛のシフト終了、売上も評判も絶好調！']
-          : ['伴隨香氣與笑容迎接絡繹不絕的城鎮熟客…', '整場營業人氣滿滿，口碑與營收雙雙創新高！'],
+          : ['伴隨香氣與笑容迎接絡繹不絕的城鎮熟客…', '整場營業人氣滿滿，扣除成本後淨利豐厚！'],
       isGreatSuccess: great,
       deltas: [
-        { label: t.statGold, value: `+${rev + passiveGold} G`, positive: true },
+        { label: t.statGold, value: `+${profit + passiveGold} G`, positive: true },
         { label: t.statFame, value: '+5', positive: true },
         { label: t.statFatigue, value: '+16', positive: false },
       ],
@@ -410,7 +668,10 @@ export default function App() {
   };
 
   const handleCraftRecipe = (recipe: RecipeDef) => {
-    if (!save) return;
+    if (!save || isCurfewBlocked(save)) {
+      showToast(t.tooTired);
+      return;
+    }
     const nextMats = { ...save.materials };
     for (const [k, qty] of Object.entries(recipe.ingredients)) {
       if ((nextMats[k as MaterialId] || 0) < (qty || 0)) {
@@ -420,11 +681,17 @@ export default function App() {
       nextMats[k as MaterialId] -= qty || 0;
     }
     const { day, timeOfDay, passiveGold } = advanceTime(save);
+    const nextLog = { day: save.day, revenue: recipe.sellGold, cost: 0, profit: recipe.sellGold, note: recipe.name[locale] };
     setSave({
       ...save,
       day,
       timeOfDay,
       materials: nextMats,
+      shop: {
+        ...save.shop,
+        fame: save.shop.fame + recipe.fameGain,
+        revenueLogs: [nextLog, ...save.shop.revenueLogs].slice(0, 8),
+      },
       stats: {
         ...save.stats,
         gold: save.stats.gold + recipe.sellGold + passiveGold,
@@ -462,6 +729,20 @@ export default function App() {
     });
   };
 
+  const handleBuyWorldMap = () => {
+    if (!save || save.hasWorldMap) return;
+    if (save.stats.gold < 320) {
+      showToast(t.notEnoughGold);
+      return;
+    }
+    setSave({
+      ...save,
+      hasWorldMap: true,
+      stats: { ...save.stats, gold: save.stats.gold - 320, fame: save.stats.fame + 8 },
+    });
+    showToast(locale === 'en' ? 'World Map Purchased!' : locale === 'ja' ? '世界地図を入手！' : '已購得世界大地圖！');
+  };
+
   const handleBuyEquip = (item: EquipItemDef) => {
     if (!save) return;
     if (save.stats.gold < item.cost) {
@@ -475,21 +756,41 @@ export default function App() {
         stats: { ...save.stats, gold: save.stats.gold - item.cost },
       });
     } else if (!save.ownedItems.includes(item.id)) {
+      const nextEquipped = { ...save.equipped };
+      if (item.slot && !nextEquipped[item.slot]) {
+        nextEquipped[item.slot] = item.id;
+      }
       setSave({
         ...save,
         ownedItems: [...save.ownedItems, item.id],
-        stats: {
-          ...save.stats,
-          gold: save.stats.gold - item.cost,
-          atk: save.stats.atk + item.atkBonus,
-          def: save.stats.def + item.defBonus,
-        },
+        equipped: nextEquipped,
+        stats: { ...save.stats, gold: save.stats.gold - item.cost },
       });
+      showToast(`${item.name[locale]}!`);
     }
+  };
+
+  const handleEquipToggle = (itemId: string, slot: EquipSlot) => {
+    if (!save) return;
+    const isSame = save.equipped[slot] === itemId;
+    setSave({
+      ...save,
+      equipped: { ...save.equipped, [slot]: isSame ? null : itemId },
+    });
   };
 
   const handleTownStroll = () => {
     if (!save) return;
+    if (isCurfewBlocked(save)) {
+      showToast(
+        locale === 'en'
+          ? 'Too late or too tired to stroll—head home or rest at an Inn!'
+          : locale === 'ja'
+          ? '夜更け・疲労のため散策できません。自宅または宿屋で休みましょう！'
+          : '夜深了（或疲勞過高），無法繼續漫步，請先回自宅或旅館睡覺！'
+      );
+      return;
+    }
     const { day, timeOfDay, passiveGold } = advanceTime(save);
     const unlockFestival = save.stats.fame + 7 >= 40 && !save.unlockedCgs.includes('cg_03');
     const unlockedCgs: CgId[] = unlockFestival ? [...save.unlockedCgs, 'cg_03'] : save.unlockedCgs;
@@ -504,6 +805,7 @@ export default function App() {
         fame: save.stats.fame + 7,
         charm: save.stats.charm + 4,
         mood: Math.min(100, save.stats.mood + 10),
+        fatigue: Math.min(100, save.stats.fatigue + 10),
         gold: save.stats.gold + 30 + passiveGold,
       },
     });
@@ -525,15 +827,71 @@ export default function App() {
       deltas: [
         { label: t.statFame, value: '+7', positive: true },
         { label: t.statCharm, value: '+4', positive: true },
-        { label: t.statMood, value: '+10', positive: true },
+        { label: t.statFatigue, value: '+10', positive: false },
       ],
       unlockedCg: unlockFestival ? 'cg_03' : undefined,
     });
   };
 
-  const handleExploreWilderness = () => {
+  const handleCaravanTravel = (dest: TownId) => {
     if (!save) return;
-    if (save.stats.fatigue >= 90) {
+    const fromTown = TOWNS.find((tw) => tw.id === save.town) || TOWNS[0];
+    const fare = fromTown.travelFare[dest];
+    if (save.stats.gold < fare.cost) {
+      showToast(t.notEnoughGold);
+      return;
+    }
+    const roll = Math.random();
+    const banditAttack = roll < 0.35;
+    const luckyFind = roll >= 0.75;
+    const extraGold = banditAttack ? -30 : luckyFind ? 55 : 0;
+
+    setSave({
+      ...save,
+      town: dest,
+      day: save.day + fare.days,
+      timeOfDay: 'morning',
+      location: 'town_map',
+      stats: {
+        ...save.stats,
+        gold: Math.max(0, save.stats.gold - fare.cost + extraGold),
+        fatigue: Math.min(100, save.stats.fatigue + 12),
+        fame: save.stats.fame + (banditAttack ? 6 : 2),
+      },
+    });
+    setScreen('town_map');
+    setTheater({
+      title: `${t.townNames[dest]}`,
+      subtitle: `${fare.days} ${locale === 'en' ? 'Days Caravan' : locale === 'ja' ? '日間の馬車旅' : '天商隊旅程'}`,
+      lines: banditAttack
+        ? locale === 'en'
+          ? ['Highway bandits ambushed the caravan along the canyon pass!', 'You helped repel them and arrived safely at the new town!']
+          : locale === 'ja'
+          ? ['峡谷の街道で盗賊団が馬車を襲撃！', 'みんなで撃退して無事に新しい街へ到着した！']
+          : ['行經峽谷商道時突然遭遇山賊襲擊車隊！', '合力擊退盜賊後平安抵達目的地，還收穫了護衛名聲！']
+        : luckyFind
+        ? locale === 'en'
+          ? ['A traveling bard shared stories and a rare merchant tip on the road…', 'Arrived at the new town with bonus gold!']
+          : locale === 'ja'
+          ? ['道中で陽気な吟遊詩人と出会い、お得な交易情報を入手…', '臨時収入を手に新しい街へ到着した！']
+          : ['旅途中遇見熱心的吟遊詩人與商隊前輩指點…', '收穫意外旅費並順利抵達全新城鎮！']
+        : locale === 'en'
+        ? ['Rolling smoothly across starlit hills by covered carriage…', 'Welcome to your destination town!']
+        : locale === 'ja'
+        ? ['星明かりの丘を越えて快適な馬車旅…', '目的地の街へ無事に到着した！']
+        : ['乘著篷車悠閒跨越星光丘陵與古道…', '平安抵達全新城鎮，準備展開新篇章！'],
+      isGreatSuccess: luckyFind,
+      deltas: [
+        { label: t.statGold, value: `-${fare.cost} G`, positive: false },
+        ...(extraGold !== 0
+          ? [{ label: banditAttack ? 'Ambush' : 'Bonus', value: `${extraGold > 0 ? '+' : ''}${extraGold} G`, positive: extraGold > 0 }]
+          : []),
+      ],
+    });
+  };
+
+  const handleExploreWilderness = () => {
+    if (!save || isCurfewBlocked(save)) {
       showToast(t.tooTired);
       return;
     }
@@ -571,10 +929,13 @@ export default function App() {
 
   const handleDungeonExit = (res: {
     victory: boolean;
+    rank: DungeonRank;
     goldEarned: number;
     fameEarned: number;
     expEarned: number;
     potionsUsed: number;
+    dropId?: DropId;
+    dropQty?: number;
   }) => {
     if (!save) return;
     const { day, timeOfDay, passiveGold } = advanceTime(save);
@@ -582,6 +943,14 @@ export default function App() {
     const levelUp = totalExp >= save.stats.level * 50;
     const unlockCg4 = res.victory && !save.unlockedCgs.includes('cg_04');
     const unlockedCgs: CgId[] = unlockCg4 ? [...save.unlockedCgs, 'cg_04'] : save.unlockedCgs;
+    const nextDrops = { ...save.drops };
+    if (res.victory && res.dropId && res.dropQty) {
+      nextDrops[res.dropId] = (nextDrops[res.dropId] ?? 0) + res.dropQty;
+    }
+    const nextClearedRanks =
+      res.victory && !save.clearedRanks.includes(res.rank)
+        ? [...save.clearedRanks, res.rank]
+        : save.clearedRanks;
 
     setSave({
       ...save,
@@ -589,7 +958,9 @@ export default function App() {
       timeOfDay,
       location: 'outskirts',
       potions: Math.max(0, save.potions - res.potionsUsed),
+      drops: nextDrops,
       dungeonsCleared: save.dungeonsCleared + (res.victory ? 1 : 0),
+      clearedRanks: nextClearedRanks,
       unlockedCgs,
       stats: {
         ...save.stats,
@@ -602,22 +973,24 @@ export default function App() {
       },
     });
     setScreen('outskirts');
-    if (unlockCg4) {
+    if (res.victory) {
+      const dropObj = res.dropId ? MONSTER_DROPS.find((d) => d.id === res.dropId) : null;
       setTheater({
-        title: t.dungeonVictoryTitle,
+        title: `${t.dungeonVictoryTitle} (Rank ${res.rank})`,
         subtitle: t.dungeonTitle,
         lines:
           locale === 'en'
-            ? ['The Shadow Cloister boss dissolves into golden stardust…', 'Victory! New Milestone CG unlocked!']
+            ? ['The dungeon boss dissolves into golden stardust…', 'Victory! Looted rare monster drops and fame!']
             : locale === 'ja'
-            ? ['影の回廊のボスが黄金の星屑となって消えていく…', '見事な完全勝利！記念イベントCGが解放された！']
-            : ['暗影回廊的首領化作漫天金色星塵消散…', '凱旋大捷！解鎖地下城勝利紀念 CG！'],
+            ? ['ダンジョンボスが黄金の星屑となって消えていく…', '完全勝利！希少な魔物ドロップと名声を獲得！']
+            : ['地牢首領化作漫天金色星塵消散…', '凱旋大捷！獲得稀有魔物掉落物與豐厚賞金！'],
         isGreatSuccess: true,
         deltas: [
           { label: t.statGold, value: `+${res.goldEarned} G`, positive: true },
           { label: t.statFame, value: `+${res.fameEarned}`, positive: true },
+          ...(dropObj && res.dropQty ? [{ label: dropObj.name[locale], value: `+${res.dropQty}`, positive: true }] : []),
         ],
-        unlockedCg: 'cg_04',
+        unlockedCg: unlockCg4 ? 'cg_04' : undefined,
       });
     }
   };
@@ -685,6 +1058,17 @@ export default function App() {
               <button
                 type="button"
                 className="btn-glass-sm"
+                data-testid="open-inventory-btn"
+                onClick={() => setInventoryOpen(true)}
+              >
+                <Backpack size={14} />
+                <span className="hide-xs">
+                  {locale === 'en' ? 'Inventory' : locale === 'ja' ? 'バッグ' : '背包'}
+                </span>
+              </button>
+              <button
+                type="button"
+                className="btn-glass-sm"
                 data-testid="open-cloud-btn"
                 onClick={() => setCloudOpen(true)}
               >
@@ -730,8 +1114,12 @@ export default function App() {
             save={save}
             hopKey={standeeHopKey}
             onTapStandee={() => handleTapStandee('home')}
-            onRest={handleRest}
-            onUpgradeHouse={handleUpgradeHouse}
+            onSleepHome={handleSleepHome}
+            onSleepInn={handleSleepInn}
+            onCampOutdoors={handleCampOutdoors}
+            onBuyOrUpgradeHouse={handleBuyOrUpgradeHouse}
+            onHomeActivity={handleHomeActivity}
+            onOpenInventory={() => setInventoryOpen(true)}
             onOpenQuests={() => setQuestsOpen(true)}
             onOpenCg={() => setCgOpen(true)}
             onGoTown={() => {
@@ -773,17 +1161,23 @@ export default function App() {
             save={save}
             hopKey={standeeHopKey}
             onTapStandee={() => handleTapStandee(activeFacility)}
+            onOpenInventory={() => setInventoryOpen(true)}
             toast={toast}
             onBackToMap={() => setScreen('town_map')}
             onSelectClass={handleSelectClass}
             onHireAlly={handleHireAlly}
             onAcceptSideQuest={handleAcceptSideQuest}
+            onSellDrop={handleSellDrop}
             onRunJob={handleRunJob}
             onOpenShop={handleOpenShop}
+            onToggleShopClosed={handleToggleShopClosed}
+            onExpandShopBranch={handleExpandShopBranch}
+            onJoinMerchantGuild={handleJoinMerchantGuild}
             onRunShopShift={handleRunShopShift}
             onHireStaff={handleHireStaff}
             onCraftRecipe={handleCraftRecipe}
             onBuyMaterial={handleBuyMaterial}
+            onBuyWorldMap={handleBuyWorldMap}
             onBuyEquip={handleBuyEquip}
           />
         )}
@@ -795,18 +1189,23 @@ export default function App() {
             save={save}
             hopKey={standeeHopKey}
             onTapStandee={() => handleTapStandee('outskirts')}
+            onOpenInventory={() => setInventoryOpen(true)}
             toast={toast}
             onBackToTownMap={() => {
               setSave({ ...save, location: 'town_map' });
               setScreen('town_map');
             }}
-            onEnterDungeon={() => setScreen('dungeon')}
+            onEnterDungeon={(rank) => {
+              setDungeonRank(rank);
+              setScreen('dungeon');
+            }}
             onExploreWilderness={handleExploreWilderness}
+            onCaravanTravel={handleCaravanTravel}
           />
         )}
 
         {screen === 'dungeon' && save && (
-          <Dungeon3D t={t} save={save} onExit={handleDungeonExit} />
+          <Dungeon3D t={t} save={save} rank={dungeonRank} onExit={handleDungeonExit} />
         )}
       </main>
 
@@ -816,6 +1215,7 @@ export default function App() {
           locale={locale}
           apostle={save.apostle}
           text={vnText}
+          align={screen === 'town_map' ? 'left' : 'center'}
           onDismiss={() => setVnText(null)}
         />
       )}
@@ -838,6 +1238,16 @@ export default function App() {
           onClaimQuest={handleClaimQuest}
           onAbandonSideQuest={handleAbandonSideQuest}
           onClose={() => setQuestsOpen(false)}
+        />
+      )}
+
+      {inventoryOpen && save && (
+        <InventoryModal
+          t={t}
+          locale={locale}
+          save={save}
+          onEquipToggle={handleEquipToggle}
+          onClose={() => setInventoryOpen(false)}
         />
       )}
 

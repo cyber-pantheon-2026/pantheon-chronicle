@@ -1,15 +1,21 @@
 import React from 'react';
 import {
-  Coffee,
+  BedDouble,
   Compass,
+  Dumbbell,
+  FlaskConical,
   Home as HomeIcon,
   Image as ImageIcon,
+  Moon,
   ScrollText,
+  Tent,
+  Utensils,
 } from 'lucide-react';
 import { Locale, SaveState } from '../types';
 import { Translations } from '../i18n';
-import { HOUSE_TIERS } from '../data/gameData';
+import { HOUSE_TIERS, TOWNS } from '../data/gameData';
 import { MAIN_QUESTS } from '../data/quests';
+import { PlayerStatCard } from './PlayerStatCard';
 
 interface HomeScreenProps {
   t: Translations;
@@ -17,8 +23,12 @@ interface HomeScreenProps {
   save: SaveState;
   hopKey: number;
   onTapStandee: () => void;
-  onRest: () => void;
-  onUpgradeHouse: () => void;
+  onSleepHome: () => void;
+  onSleepInn: () => void;
+  onCampOutdoors: () => void;
+  onBuyOrUpgradeHouse: () => void;
+  onHomeActivity: (kind: 'cook' | 'train' | 'alchemy') => void;
+  onOpenInventory: () => void;
   onOpenQuests: () => void;
   onOpenCg: () => void;
   onGoTown: () => void;
@@ -31,15 +41,22 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   save,
   hopKey,
   onTapStandee,
-  onRest,
-  onUpgradeHouse,
+  onSleepHome,
+  onSleepInn,
+  onCampOutdoors,
+  onBuyOrUpgradeHouse,
+  onHomeActivity,
+  onOpenInventory,
   onOpenQuests,
   onOpenCg,
   onGoTown,
   toast,
 }) => {
-  const currentHouse = HOUSE_TIERS.find((h) => h.tier === save.houseTier) || HOUSE_TIERS[0];
-  const nextHouse = HOUSE_TIERS.find((h) => h.tier === save.houseTier + 1) || null;
+  const townDef = TOWNS.find((tw) => tw.id === save.town) || TOWNS[0];
+  const localTier = save.ownedHouses?.[save.town] ?? 0;
+  const nextTier = HOUSE_TIERS.find((h) => h.tier === localTier + 1) || null;
+  const isNight = save.timeOfDay === 'night';
+  const isOverworked = save.stats.fatigue >= 85;
 
   const activeMainCount = save.mainQuestIndex < MAIN_QUESTS.length ? 1 : 0;
   const activeSideCount = save.acceptedSideQuests.filter((id) => !save.claimedSideQuests.includes(id)).length;
@@ -54,88 +71,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       <div className="time-tint-overlay" aria-hidden="true" />
       <div className="stage-vignette" aria-hidden="true" />
 
-      {/* Left Compact Translucent Stat Card */}
-      <aside className="glass-panel home-stat-card">
-        <div className="stat-card-head">
-          <img
-            src={`./assets/portraits/${save.apostle}.webp`}
-            alt={t.apostleNames[save.apostle]}
-            className="stat-avatar"
-          />
-          <div>
-            <strong className="stat-player-name">{save.playerName}</strong>
-            <span className="stat-sub">
-              {t.apostleNames[save.apostle]} · Lv.{save.stats.level} {t.classNames[save.classId]}
-            </span>
-          </div>
-        </div>
+      {/* Left Compact Stat Card */}
+      <PlayerStatCard t={t} locale={locale} save={save} onOpenInventory={onOpenInventory} />
 
-        <div className="stat-bars">
-          <div className="mini-bar-row">
-            <span>{t.statStamina}</span>
-            <div className="mini-bar">
-              <div
-                style={{
-                  width: `${Math.min(100, (save.stats.stamina / save.stats.maxStamina) * 100)}%`,
-                  background: '#34D399',
-                }}
-              />
-            </div>
-            <b>
-              {save.stats.stamina}/{save.stats.maxStamina}
-            </b>
-          </div>
-          <div className="mini-bar-row">
-            <span>{t.statMood}</span>
-            <div className="mini-bar">
-              <div style={{ width: `${Math.min(100, save.stats.mood)}%`, background: '#F472B6' }} />
-            </div>
-            <b>{save.stats.mood}</b>
-          </div>
-          <div className="mini-bar-row">
-            <span>{t.statFatigue}</span>
-            <div className="mini-bar">
-              <div
-                style={{
-                  width: `${Math.min(100, save.stats.fatigue)}%`,
-                  background: save.stats.fatigue > 75 ? '#EF4444' : '#FBBF24',
-                }}
-              />
-            </div>
-            <b>{save.stats.fatigue}</b>
-          </div>
-        </div>
-
-        <div className="stat-grid-pills">
-          <div className="stat-pill">
-            <span>{t.statMagic}</span>
-            <strong>{save.stats.magic}</strong>
-          </div>
-          <div className="stat-pill">
-            <span>{t.statCharm}</span>
-            <strong>{save.stats.charm}</strong>
-          </div>
-          <div className="stat-pill">
-            <span>{t.statFame}</span>
-            <strong>{save.stats.fame}</strong>
-          </div>
-          <div className="stat-pill gold">
-            <span>{t.statGold}</span>
-            <strong>{save.stats.gold} G</strong>
-          </div>
-        </div>
-
-        <div className="stat-footer-meta">
-          <span>
-            {t.statHouse}: {currentHouse.name[locale]}
-          </span>
-          <span>
-            {t.statPotions}: ×{save.potions}
-          </span>
-        </div>
-      </aside>
-
-      {/* Center Large Grounded Breathing Standee (triggers bottom VN Dialogue Panel!) */}
+      {/* Center Large Grounded Breathing Standee */}
       <div className="home-center-stage">
         <button
           type="button"
@@ -153,62 +92,161 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         </button>
       </div>
 
-      {/* Right Streamlined Command Deck (Jobs moved to Town Job Board!) */}
+      {/* Right Command Deck */}
       <aside className="glass-panel home-command-deck">
+        {(isNight || isOverworked) && (
+          <div className="curfew-banner" data-testid="curfew-banner">
+            <Moon size={15} />
+            <span>
+              {locale === 'en'
+                ? 'Nightfall or exhaustion! Sleep to recover until next morning.'
+                : locale === 'ja'
+                ? '夜更け・または疲労限界！翌朝まで休んで回復しましょう。'
+                : '夜深或疲勞過高！請先睡覺休息至隔日清晨。'}
+            </span>
+          </div>
+        )}
+
         <button
           type="button"
           className="btn-gold-lg go-town-cta"
           data-testid="go-town-btn"
+          disabled={isNight}
           onClick={onGoTown}
         >
           <Compass size={18} />
           <span>{t.homeGoTownBtn}</span>
         </button>
 
-        <button
-          type="button"
-          className="btn-glass-lg"
-          data-testid="home-rest-btn"
-          onClick={onRest}
-        >
-          <Coffee size={16} />
-          <span>{t.homeRestBtn}</span>
-        </button>
+        {localTier > 0 ? (
+          <>
+            <button
+              type="button"
+              className="btn-glass-lg"
+              data-testid="home-rest-btn"
+              onClick={onSleepHome}
+            >
+              <BedDouble size={16} />
+              <span>
+                {locale === 'en'
+                  ? 'Sleep Until Morning'
+                  : locale === 'ja'
+                  ? '自宅ベッドで翌朝まで就寝'
+                  : '回房睡覺（隔日清晨）'}
+              </span>
+            </button>
+
+            {/* House-Tier Exclusive Amenities */}
+            {localTier >= 2 && (
+              <button
+                type="button"
+                className="btn-glass-sm"
+                disabled={isNight || isOverworked}
+                onClick={() => onHomeActivity('cook')}
+              >
+                <Utensils size={14} />
+                <span>{locale === 'en' ? 'Home Cooking (+Mood/Charm)' : locale === 'ja' ? '自宅料理（機嫌・魅力UP）' : '居家烹飪做菜（心情＋魅力）'}</span>
+              </button>
+            )}
+            {localTier >= 3 && (
+              <button
+                type="button"
+                className="btn-glass-sm"
+                disabled={isNight || isOverworked}
+                onClick={() => onHomeActivity('train')}
+              >
+                <Dumbbell size={14} />
+                <span>{locale === 'en' ? 'Private Training (+ATK/DEF)' : locale === 'ja' ? '個人訓練場（ATK・DEF）' : '個人訓練場（ATK＋DEF）'}</span>
+              </button>
+            )}
+            {localTier >= 4 && (
+              <button
+                type="button"
+                className="btn-glass-sm"
+                disabled={isNight || isOverworked}
+                onClick={() => onHomeActivity('alchemy')}
+              >
+                <FlaskConical size={14} />
+                <span>{locale === 'en' ? 'Alchemy Lab (+2 Potions)' : locale === 'ja' ? '錬金術ラボ（回復薬×2）' : '鍊金術實驗室（免費煉藥）'}</span>
+              </button>
+            )}
+          </>
+        ) : (
+          <>
+            <button
+              type="button"
+              className="btn-glass-lg"
+              data-testid="inn-sleep-btn"
+              onClick={onSleepInn}
+            >
+              <BedDouble size={16} />
+              <span>
+                {locale === 'en'
+                  ? `Stay at Inn (${townDef.innCost}G)`
+                  : locale === 'ja'
+                  ? `宿屋に宿泊（${townDef.innCost}G）`
+                  : `旅館住宿至清晨（${townDef.innCost}G）`}
+              </span>
+            </button>
+            <button
+              type="button"
+              className="btn-glass-lg"
+              data-testid="camp-outdoors-btn"
+              onClick={onCampOutdoors}
+            >
+              <Tent size={16} />
+              <span>
+                {locale === 'en'
+                  ? 'Camp Outdoors (Free · Risky)'
+                  : locale === 'ja'
+                  ? '野外で野宿（無料・危険）'
+                  : '野外露宿（免費・不消疲勞且危險）'}
+              </span>
+            </button>
+          </>
+        )}
 
         <button
           type="button"
           className="btn-glass-lg"
           data-testid="home-upgrade-house-btn"
-          disabled={!nextHouse}
-          onClick={onUpgradeHouse}
+          disabled={!nextTier}
+          onClick={onBuyOrUpgradeHouse}
         >
           <HomeIcon size={16} />
-          <span>{nextHouse ? `${t.homeUpgradeHouse} (${nextHouse.cost}G)` : t.homeHouseMax}</span>
-        </button>
-
-        <button
-          type="button"
-          className="btn-glass-lg"
-          data-testid="open-quests-btn"
-          onClick={onOpenQuests}
-        >
-          <ScrollText size={16} />
           <span>
-            {t.homeQuestsBtn} ({activeMainCount + activeSideCount})
+            {nextTier
+              ? localTier === 0
+                ? `${locale === 'en' ? 'Buy House' : locale === 'ja' ? '家を購入' : '在此城買房'} (${nextTier.cost}G)`
+                : `${t.homeUpgradeHouse} (${nextTier.cost}G)`
+              : t.homeHouseMax}
           </span>
         </button>
 
-        <button
-          type="button"
-          className="btn-glass-lg"
-          data-testid="open-cg-btn"
-          onClick={onOpenCg}
-        >
-          <ImageIcon size={16} />
-          <span>
-            {t.homeCgBtn} ({save.unlockedCgs.length}/4)
-          </span>
-        </button>
+        <div className="home-utility-row">
+          <button
+            type="button"
+            className="btn-glass-sm"
+            data-testid="open-quests-btn"
+            onClick={onOpenQuests}
+          >
+            <ScrollText size={14} />
+            <span>
+              {t.homeQuestsBtn} ({activeMainCount + activeSideCount})
+            </span>
+          </button>
+          <button
+            type="button"
+            className="btn-glass-sm"
+            data-testid="open-cg-btn"
+            onClick={onOpenCg}
+          >
+            <ImageIcon size={14} />
+            <span>
+              {t.homeCgBtn} ({save.unlockedCgs.length}/4)
+            </span>
+          </button>
+        </div>
 
         {toast && <div className="toast-inline">{toast}</div>}
       </aside>

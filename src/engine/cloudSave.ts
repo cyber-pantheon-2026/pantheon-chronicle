@@ -1,4 +1,4 @@
-import { SaveState } from '../types';
+import { SaveState, TownId } from '../types';
 
 export const SAVE_STORAGE_KEY = 'cp-chronicle-save-v2';
 
@@ -15,9 +15,39 @@ export function loadLocalSave(): SaveState | null {
         : rawLoc === 'outskirts'
         ? 'outskirts'
         : 'home';
+    const town: TownId = (parsed.town as TownId) || 'elven';
+    const defaultHouses: Record<TownId, number> = { elven: 0, dwarven: 0, beastkin: 0 };
+    defaultHouses[town] = parsed.houseTier ?? 1;
+
     return {
       ...(parsed as SaveState),
+      version: 3,
       location: loc,
+      ownedHouses: parsed.ownedHouses ?? defaultHouses,
+      hasWorldMap: parsed.hasWorldMap ?? false,
+      drops: {
+        slime_gel: parsed.drops?.slime_gel ?? 0,
+        shadow_core: parsed.drops?.shadow_core ?? 0,
+        golem_shard: parsed.drops?.golem_shard ?? 0,
+        wyvern_scale: parsed.drops?.wyvern_scale ?? 0,
+        astral_feather: parsed.drops?.astral_feather ?? 0,
+      },
+      equipped: parsed.equipped ?? { weapon: null, armor: null, accessory: null },
+      shop: {
+        opened: parsed.shop?.opened ?? false,
+        closed: parsed.shop?.closed ?? false,
+        name: parsed.shop?.name ?? '',
+        type: parsed.shop?.type ?? 'cafe',
+        level: parsed.shop?.level ?? 1,
+        branches: parsed.shop?.branches ?? 1,
+        staffCount: parsed.shop?.staffCount ?? 0,
+        fame: parsed.shop?.fame ?? 0,
+        recipesUnlocked: parsed.shop?.recipesUnlocked ?? ['star_latte', 'moon_parfait'],
+        dailyRevenue: parsed.shop?.dailyRevenue ?? 0,
+        joinedMerchantGuild: parsed.shop?.joinedMerchantGuild ?? false,
+        revenueLogs: Array.isArray(parsed.shop?.revenueLogs) ? parsed.shop!.revenueLogs : [],
+      },
+      clearedRanks: Array.isArray(parsed.clearedRanks) ? parsed.clearedRanks : [],
       strollsCompleted: parsed.strollsCompleted ?? 0,
       wildernessExplored: parsed.wildernessExplored ?? 0,
       mainQuestIndex: parsed.mainQuestIndex ?? 0,

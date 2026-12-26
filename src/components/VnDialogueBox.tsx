@@ -9,6 +9,7 @@ interface VnDialogueBoxProps {
   locale: Locale;
   apostle: ApostleId;
   text: string;
+  align?: 'left' | 'center';
   onDismiss: () => void;
 }
 
@@ -17,13 +18,14 @@ export const VnDialogueBox: React.FC<VnDialogueBoxProps> = ({
   locale,
   apostle,
   text,
+  align = 'center',
   onDismiss,
 }) => {
   const def = APOSTLES.find((a) => a.id === apostle) || APOSTLES[0];
 
   return (
     <div
-      className="vn-dialogue-wrap"
+      className={`vn-dialogue-wrap${align === 'left' ? ' is-left' : ''}`}
       data-testid="vn-dialogue-box"
       role="status"
       aria-live="polite"

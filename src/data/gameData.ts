@@ -1,4 +1,17 @@
-import { ApostleId, CgId, ClassId, Locale, MaterialId, PartyMember, SaveState, ShopType, TownId } from '../types';
+import {
+  ApostleId,
+  CgId,
+  ClassId,
+  DropId,
+  DungeonRank,
+  EquipSlot,
+  Locale,
+  MaterialId,
+  PartyMember,
+  SaveState,
+  ShopType,
+  TownId,
+} from '../types';
 
 export interface ApostleDef {
   id: ApostleId;
@@ -19,9 +32,9 @@ export const APOSTLES: ApostleDef[] = [
       ja: '浮遊星冠を戴く元気なオッドアイ猫娘。鋭い直感で街にも迷宮にも奇跡を起こす。',
     },
     chatLines: {
-      'zh-TW': ['喵嗚～今天也要努力賺小魚乾跟金幣喵！', '主人摸摸頭的話，本哈基米等一下打工一定大成功！', '聽說精靈林都的星光咖啡豆今天大特價喔喵！'],
-      en: ['Meow~ Ready to earn gold and explore the dungeon today!', 'A quick headpat guarantees a Great Success on our next shift!', 'I heard the market has fresh starlight coffee beans today!'],
-      ja: ['にゃお〜今日もゴールドを稼いでダンジョン攻略するにゃ！', '撫でてくれたら次のバイトはきっと大成功にゃ！', '中央マーケットに星光コーヒー豆が入荷したらしいにゃ！'],
+      'zh-TW': ['喵嗚～今天也要努力賺小魚乾跟金幣喵！', '主人摸摸頭的話，本哈基米等一下打工一定大成功！', '聽說大城市可以買到珍貴的世界大地圖喔喵！'],
+      en: ['Meow~ Ready to earn gold and explore the dungeon today!', 'A quick headpat guarantees a Great Success on our next shift!', 'I heard grand cities sell the rare World Map!'],
+      ja: ['にゃお〜今日もゴールドを稼いでダンジョン攻略するにゃ！', '撫でてくれたら次のバイトはきっと大成功にゃ！', '大都市なら貴重な世界地図が買えるらしいにゃ！'],
     },
   },
   {
@@ -34,9 +47,9 @@ export const APOSTLES: ApostleDef[] = [
       ja: '温かな秩序と知性を持つお姉さん。店舗の帳簿も迷宮の戦術も優雅に整える。',
     },
     chatLines: {
-      'zh-TW': ['嗯～先泡杯紅茶整理今天的行程表吧，不急喔。', '疲勞累積太高的話，記得先休息再出門呢。', '只要準備妥當，地下城的魔物也一點都不可怕囉。'],
-      en: ['Let us brew some tea and plan today’s schedule calmly.', 'Remember to rest before fatigue builds up too high.', 'With proper preparation, even the deepest dungeon is manageable.'],
-      ja: ['ふふ、まずは紅茶を淹れて今日の予定を整えましょうね。', '疲れが溜まったら無理せず休憩してくださいね。', '準備を万全にすれば、ダンジョンも怖くありませんよ。'],
+      'zh-TW': ['嗯～先泡杯紅茶整理今天的行程表吧，不急喔。', '天黑之後就要早點回家或投宿旅館睡覺呢。', '只要準備妥當，連 S 級地下城也能從容攻略囉。'],
+      en: ['Let us brew some tea and plan today’s schedule calmly.', 'When night falls, make sure we rest at home or an inn.', 'With proper gear, even Rank S dungeons are manageable.'],
+      ja: ['ふふ、まずは紅茶を淹れて今日の予定を整えましょうね。', '夜になったら無理せず自宅か宿屋で休みましょう。', '準備を万全にすれば、S級ダンジョンも怖くありませんよ。'],
     },
   },
   {
@@ -49,9 +62,9 @@ export const APOSTLES: ApostleDef[] = [
       ja: '純白の翼を広げる陽気な白龍のお姉さん。明るい笑顔で街中を華やかに盛り上げる。',
     },
     chatLines: {
-      'zh-TW': ['哈哈～今天想去哪裡玩呀？包在龍娘姊姊身上囉！', '開一間大家都能笑著聊天的星光咖啡館，一定超棒的呢～', '欸嘿，剛才好像把食譜記錯了一點點，再試一次就好囉！'],
-      en: ['Haha~ Where shall we adventure today? Leave it to me!', 'Opening a welcoming cafe where everyone smiles sounds wonderful!', 'Oops, I mixed up a spice pinch—let us try again with flair!'],
-      ja: ['はは〜今日はどこへ出かけようか？お姉さんに任せてね！', 'みんなが笑顔になれるカフェを開けたら最高だね〜', 'えへへ、レシピを少しうろ覚えだったかも、もう一回いこう！'],
+      'zh-TW': ['哈哈～今天想去哪座城鎮旅行呀？包在龍娘姊姊身上囉！', '加入商業公會擴張分店，一定會超級熱鬧的呢～', '升級房子之後還可以在家做菜跟鍊金喔！'],
+      en: ['Haha~ Which town shall we visit by caravan today?', 'Joining the Merchants Guild and expanding branches sounds fun!', 'Upgrading our house unlocks home cooking and alchemy!'],
+      ja: ['はは〜今日はどの街へ馬車で旅しようか？お姉さんに任せてね！', '商業ギルドに入って支店を増やしたら絶対楽しいよ〜', 'お家をアップグレードすると料理や錬金術もできるんだって！'],
     },
   },
   {
@@ -64,9 +77,9 @@ export const APOSTLES: ApostleDef[] = [
       ja: '静謐な深海の秘術を操る研究者。圧倒的な効率で魔力も市場取引も極める。',
     },
     chatLines: {
-      'zh-TW': ['我剛算過中央市場的價差，今天進貨毛利率最高。', '魔力迴路已校準完畢，隨時可以下地下城。', '安靜地喝杯熱茶，也是高效恢復體力的最佳策略。'],
-      en: ['I calculated the market spread—today is optimal for restocking.', 'Mana circuits are calibrated and ready for the dungeon.', 'Quiet tea breaks remain the highest-efficiency fatigue recovery.'],
-      ja: ['中央市場の価格差を計算しました。今日は仕入れに最適です。', '魔力回路の調整完了。いつでもダンジョンへ突入できます。', '静かなお茶休憩は疲労回復の最適解です。'],
+      'zh-TW': ['我剛算過黑市與公會收購魔物掉落物的價差，利潤很可觀。', '升級房屋能大幅提升睡眠的疲勞恢復效率。', '魔力迴路已校準完畢，隨時可以攻略高階地牢。'],
+      en: ['Black Market monster drop margins are 35% higher than the Guild.', 'Higher-tier housing significantly accelerates overnight fatigue recovery.', 'Mana circuits are calibrated for high-rank dungeons.'],
+      ja: ['闇市とギルドの魔物ドロップ買取差額を計算しました。利益大です。', '住居ランクを上げると睡眠時の疲労回復効率が大きく向上します。', '魔力回路の調整完了。高難度ダンジョンへいつでも突入可能です。'],
     },
   },
   {
@@ -79,49 +92,81 @@ export const APOSTLES: ApostleDef[] = [
       ja: '金髪ツインテールのゴシック娘。口は少し辛口だがダンジョンでは誰より頼れる先鋒。',
     },
     chatLines: {
-      'zh-TW': ['喂，發什麼呆啊？快出門去地下城大鬧一場吧！', '哼，區區開店記帳才難不倒我，看我把招牌擦亮！', '別累倒了啊，本小姐可不想一個人扛戰利品回去。'],
-      en: ['Hey, stop daydreaming—let us go wreck some dungeon waves!', 'Running a shop? Easy. Watch me turn this place into a legend.', 'Do not pass out from fatigue—I am not carrying all the loot solo!'],
-      ja: ['ちょっと、ぼーっとしないで！さっさとダンジョン暴れに行くよ！', '店舗経営くらい余裕だって。最高の看板店にしてみせるよ！', '疲労で倒れないでよね、戦利品ひとりで運ぶの面倒なんだから。'],
+      'zh-TW': ['喂，發什麼呆啊？快出門去挑戰 S 級屠龍地牢吧！', '野外露宿雖然免費但小心半夜遇到盜賊啊笨蛋！', '別累倒了，記得換上新鍛造的武器再上陣！'],
+      en: ['Hey, stop daydreaming—let us go challenge the Rank S Dragon Sanctum!', 'Camping outdoors is free, sure, unless bandits jump us at midnight!', 'Equip your newly forged gear in the bag before we fight!'],
+      ja: ['ちょっと、ぼーっとしないで！S級ドラゴン迷宮に挑みに行くよ！', '野宿はタダだけど夜中に盗賊が出ても知らないからね！', 'バッグから新しい武器を装備してから出撃しなさいよ！'],
     },
   },
 ];
 
 export interface TownDef {
   id: TownId;
+  scale: 'small' | 'city';
+  maxBranches: number;
+  sellsWorldMap: boolean;
+  innCost: number;
   bg: string;
   specialty: MaterialId;
+  travelFare: Record<TownId, { days: number; cost: number }>;
   desc: Record<Locale, string>;
 }
 
 export const TOWNS: TownDef[] = [
   {
     id: 'elven',
+    scale: 'small',
+    maxBranches: 1,
+    sellsWorldMap: false,
+    innCost: 40,
     bg: './assets/backgrounds/elven.webp',
     specialty: 'berries',
+    travelFare: {
+      elven: { days: 0, cost: 0 },
+      dwarven: { days: 2, cost: 95 },
+      beastkin: { days: 2, cost: 110 },
+    },
     desc: {
-      'zh-TW': '翠綠古樹與星光瀑布環繞的精靈都城，月光漿果與魔力泉源豐沛。',
-      en: 'Emerald canopy capital blessed with starlight falls and abundant moon berries.',
-      ja: '翡翠の古樹と星光の滝に包まれた林都。月光ベリーと魔力が豊か。',
+      'zh-TW': '翠綠古樹環繞的靜謐精靈小鎮，適合新手起家（小鎮規模，最多 1 間店鋪，無販售世界地圖）。',
+      en: 'Serene emerald starter town (Small Town: max 1 shop branch, no World Map sold here).',
+      ja: '翡翠の古樹に包まれた静かなエルフの小さな街（小規模：最大1店舗・世界地図は未販売）。',
     },
   },
   {
     id: 'dwarven',
+    scale: 'city',
+    maxBranches: 4,
+    sellsWorldMap: true,
+    innCost: 65,
     bg: './assets/backgrounds/dwarven.webp',
     specialty: 'coffee',
+    travelFare: {
+      elven: { days: 2, cost: 95 },
+      dwarven: { days: 0, cost: 0 },
+      beastkin: { days: 1, cost: 85 },
+    },
     desc: {
-      'zh-TW': '熾熱熔爐與齒輪大道交織的鍛造名都，烘焙星光咖啡與神兵鍛造聞名。',
-      en: 'Volcanic forge metropolis famous for roasted star coffee and masterwork blades.',
-      ja: '溶岩炉と歯車大通りが輝く鍛冶都。深煎り星光コーヒーと名剣の産地。',
+      'zh-TW': '熾熱熔爐與齒輪大道交織的鍛造大城（大城市規模：可開 4 間分店，市場販售世界大地圖！）。',
+      en: 'Volcanic forge metropolis (Grand City: up to 4 shop branches, World Map available!).',
+      ja: '溶岩炉と歯車大通りが輝く鍛冶大都市（大都市：最大4支店・世界地図販売あり！）。',
     },
   },
   {
     id: 'beastkin',
+    scale: 'city',
+    maxBranches: 5,
+    sellsWorldMap: true,
+    innCost: 70,
     bg: './assets/backgrounds/beastkin.webp',
     specialty: 'spices',
+    travelFare: {
+      elven: { days: 2, cost: 110 },
+      dwarven: { days: 1, cost: 85 },
+      beastkin: { days: 0, cost: 0 },
+    },
     desc: {
-      'zh-TW': '海風拂面的繁華商港，異域香料、鮮乳市集與熱鬧祭典終年不歇。',
-      en: 'Sunlit trade harbor bustling with exotic spices, fresh dairy, and lively festivals.',
-      ja: '潮風が心地よい交易港。異国スパイスと賑やかな市場が年中活気に満ちる。',
+      'zh-TW': '海風拂面的繁華商業大港（大城市規模：可開 5 間分店，市場販售世界大地圖！）。',
+      en: 'Bustling trade metropolis harbor (Grand City: up to 5 shop branches, World Map available!).',
+      ja: '潮風が心地よい大交易港都（大都市：最大5支店・世界地図販売あり！）。',
     },
   },
 ];
@@ -191,11 +236,48 @@ export const JOBS: JobDef[] = [
   },
 ];
 
-export const HOUSE_TIERS: { tier: number; cost: number; maxStaminaBonus: number; name: Record<Locale, string> }[] = [
-  { tier: 1, cost: 0, maxStaminaBonus: 0, name: { 'zh-TW': '星光閣樓雅房', en: 'Starlight Attic', ja: '星光の屋根裏部屋' } },
-  { tier: 2, cost: 260, maxStaminaBonus: 20, name: { 'zh-TW': '晨露花窗套房', en: 'Sunlit Studio', ja: '朝露の花窓アトリエ' } },
-  { tier: 3, cost: 580, maxStaminaBonus: 45, name: { 'zh-TW': '紫羅蘭庭園別墅', en: 'Violet Garden Villa', ja: '紫羅蘭の庭園ヴィラ' } },
-  { tier: 4, cost: 1100, maxStaminaBonus: 80, name: { 'zh-TW': '星界萬神殿宅邸', en: 'Pantheon Grand Manor', ja: '星界万神殿マナーハウス' } },
+export interface HouseTierDef {
+  tier: number;
+  cost: number;
+  maxStaminaBonus: number;
+  sleepFatigueDrop: number;
+  perk: Record<Locale, string>;
+  name: Record<Locale, string>;
+}
+
+export const HOUSE_TIERS: HouseTierDef[] = [
+  {
+    tier: 1,
+    cost: 600,
+    maxStaminaBonus: 0,
+    sleepFatigueDrop: 38,
+    perk: { 'zh-TW': '基礎休憩床鋪（睡眠恢復 38 疲勞）', en: 'Cozy Bed (Sleep recovers 38 Fatigue)', ja: '基本寝室（睡眠で疲労38回復）' },
+    name: { 'zh-TW': '星光閣樓雅房', en: 'Starlight Attic', ja: '星光の屋根裏部屋' },
+  },
+  {
+    tier: 2,
+    cost: 950,
+    maxStaminaBonus: 25,
+    sleepFatigueDrop: 55,
+    perk: { 'zh-TW': '解鎖「居家烹飪」＋ 睡眠恢復 55 疲勞', en: 'Unlocks Home Cooking + 55 Sleep Recovery', ja: '「自宅料理」解放＋睡眠で疲労55回復' },
+    name: { 'zh-TW': '晨露花窗套房', en: 'Sunlit Studio', ja: '朝露の花窓アトリエ' },
+  },
+  {
+    tier: 3,
+    cost: 1850,
+    maxStaminaBonus: 55,
+    sleepFatigueDrop: 75,
+    perk: { 'zh-TW': '解鎖「個人訓練場」＋ 睡眠恢復 75 疲勞', en: 'Unlocks Private Training Yard + 75 Sleep Recovery', ja: '「個人訓練場」解放＋睡眠で疲労75回復' },
+    name: { 'zh-TW': '紫羅蘭庭園別墅', en: 'Violet Garden Villa', ja: '紫羅蘭の庭園ヴィラ' },
+  },
+  {
+    tier: 4,
+    cost: 3400,
+    maxStaminaBonus: 95,
+    sleepFatigueDrop: 100,
+    perk: { 'zh-TW': '解鎖「鍊金術實驗室」＋ 睡眠疲勞全消', en: 'Unlocks Alchemy Lab + Full Sleep Recovery', ja: '「錬金術ラボ」解放＋睡眠で疲労全回復' },
+    name: { 'zh-TW': '星界萬神殿宅邸', en: 'Pantheon Grand Manor', ja: '星界万神殿マナーハウス' },
+  },
 ];
 
 export interface RecipeDef {
@@ -258,8 +340,24 @@ export const MATERIAL_BASE_PRICE: Record<MaterialId, number> = {
   spices: 32,
 };
 
+export interface DropDef {
+  id: DropId;
+  guildPrice: number;
+  blackMarketPrice: number;
+  name: Record<Locale, string>;
+}
+
+export const MONSTER_DROPS: DropDef[] = [
+  { id: 'slime_gel', guildPrice: 45, blackMarketPrice: 62, name: { 'zh-TW': '星光史萊姆凝露', en: 'Astral Slime Gel', ja: '星光スライムゼリー' } },
+  { id: 'shadow_core', guildPrice: 75, blackMarketPrice: 105, name: { 'zh-TW': '暗影回廊魔核', en: 'Shadow Cloister Core', ja: '影の回廊の魔核' } },
+  { id: 'golem_shard', guildPrice: 120, blackMarketPrice: 165, name: { 'zh-TW': '黑曜魔像晶核', en: 'Obsidian Golem Shard', ja: '黒曜ゴーレム結晶' } },
+  { id: 'wyvern_scale', guildPrice: 195, blackMarketPrice: 265, name: { 'zh-TW': '蒼穹飛龍逆鱗', en: 'Astral Wyvern Scale', ja: '蒼穹ワイバーンの鱗' } },
+  { id: 'astral_feather', guildPrice: 340, blackMarketPrice: 460, name: { 'zh-TW': '古龍神獸聖羽', en: 'Dragon Sovereign Plume', ja: '古龍神獣の聖羽' } },
+];
+
 export interface EquipItemDef {
   id: string;
+  slot?: EquipSlot;
   cost: number;
   atkBonus: number;
   defBonus: number;
@@ -269,10 +367,106 @@ export interface EquipItemDef {
 
 export const EQUIP_ITEMS: EquipItemDef[] = [
   { id: 'hp_potion', cost: 35, atkBonus: 0, defBonus: 0, isPotion: true, name: { 'zh-TW': '星露回復藥水', en: 'Starlight HP Potion', ja: '星露HPポーション' } },
-  { id: 'star_blade', cost: 160, atkBonus: 14, defBonus: 2, name: { 'zh-TW': '秘銀星紋短劍', en: 'Mithril Star Blade', ja: 'ミスリル星紋剣' } },
-  { id: 'astral_staff', cost: 240, atkBonus: 22, defBonus: 4, name: { 'zh-TW': '雙子星辰魔杖', en: 'Twin-Star Astral Staff', ja: '双子星辰の杖' } },
-  { id: 'violet_cloak', cost: 210, atkBonus: 4, defBonus: 16, name: { 'zh-TW': '紫羅蘭守護披風', en: 'Violet Aegis Cloak', ja: '紫羅蘭の守護マント' } },
-  { id: 'pantheon_relic', cost: 480, atkBonus: 36, defBonus: 22, name: { 'zh-TW': '萬神殿光輝聖徽', en: 'Pantheon Radiant Relic', ja: '万神殿の輝聖徽' } },
+  { id: 'star_blade', slot: 'weapon', cost: 160, atkBonus: 14, defBonus: 2, name: { 'zh-TW': '秘銀星紋短劍', en: 'Mithril Star Blade', ja: 'ミスリル星紋剣' } },
+  { id: 'astral_staff', slot: 'weapon', cost: 260, atkBonus: 24, defBonus: 4, name: { 'zh-TW': '雙子星辰魔杖', en: 'Twin-Star Astral Staff', ja: '双子星辰の杖' } },
+  { id: 'dragon_lance', slot: 'weapon', cost: 620, atkBonus: 44, defBonus: 8, name: { 'zh-TW': '屠龍星輝聖槍', en: 'Dragonslayer Star Lance', ja: '竜殺しの星輝槍' } },
+  { id: 'violet_cloak', slot: 'armor', cost: 210, atkBonus: 4, defBonus: 16, name: { 'zh-TW': '紫羅蘭守護布甲', en: 'Violet Aegis Tunic', ja: '紫羅蘭の守護布鎧' } },
+  { id: 'mythril_robe', slot: 'armor', cost: 460, atkBonus: 8, defBonus: 30, name: { 'zh-TW': '星界秘銀法袍', en: 'Astral Mithril Robe', ja: '星界ミスリルローブ' } },
+  { id: 'pantheon_relic', slot: 'accessory', cost: 480, atkBonus: 18, defBonus: 16, name: { 'zh-TW': '萬神殿光輝聖徽', en: 'Pantheon Radiant Relic', ja: '万神殿の輝聖徽' } },
+];
+
+export interface DungeonDef {
+  rank: DungeonRank;
+  recommendedLv: number;
+  floorHex: string;
+  accentHex: number;
+  enemyHpMult: number;
+  enemyAtkMult: number;
+  goldReward: number;
+  fameReward: number;
+  expReward: number;
+  dropId: DropId;
+  dropQty: number;
+  name: Record<Locale, string>;
+  subtitle: Record<Locale, string>;
+}
+
+export const DUNGEONS: DungeonDef[] = [
+  {
+    rank: 'D',
+    recommendedLv: 1,
+    floorHex: '#192420',
+    accentHex: 0x34d399,
+    enemyHpMult: 0.78,
+    enemyAtkMult: 0.75,
+    goldReward: 150,
+    fameReward: 10,
+    expReward: 40,
+    dropId: 'slime_gel',
+    dropQty: 2,
+    name: { 'zh-TW': '低語苔蘚遺跡', en: 'Whispering Moss Ruins', ja: '囁きの苔遺跡' },
+    subtitle: { 'zh-TW': '新手試煉地牢・盛產史萊姆凝露', en: 'Starter ruins rich in Astral Slime Gel', ja: '初心者向け遺跡・スライムゼリー産地' },
+  },
+  {
+    rank: 'C',
+    recommendedLv: 2,
+    floorHex: '#1c1926',
+    accentHex: 0x8b5cf6,
+    enemyHpMult: 1.0,
+    enemyAtkMult: 1.0,
+    goldReward: 240,
+    fameReward: 18,
+    expReward: 65,
+    dropId: 'shadow_core',
+    dropQty: 2,
+    name: { 'zh-TW': '暗影回廊迷宮', en: 'Shadow Cloister', ja: '影の回廊迷宮' },
+    subtitle: { 'zh-TW': '古精靈封印回廊・掉落暗影魔核', en: 'Sealed elven cloister dropping Shadow Cores', ja: '封印された回廊・影の魔核ドロップ' },
+  },
+  {
+    rank: 'B',
+    recommendedLv: 4,
+    floorHex: '#261a18',
+    accentHex: 0xf97316,
+    enemyHpMult: 1.35,
+    enemyAtkMult: 1.25,
+    goldReward: 380,
+    fameReward: 26,
+    expReward: 95,
+    dropId: 'golem_shard',
+    dropQty: 2,
+    name: { 'zh-TW': '黑曜熔爐地窖', en: 'Obsidian Forge Catacombs', ja: '黒曜溶炉の地下墓所' },
+    subtitle: { 'zh-TW': '矮人古代鍛坑・掉落黑曜魔像晶核', en: 'Ancient dwarven forge dropping Golem Shards', ja: '古代ドワーフ鍛冶坑・ゴーレム結晶' },
+  },
+  {
+    rank: 'A',
+    recommendedLv: 6,
+    floorHex: '#171e2e',
+    accentHex: 0x38bdf8,
+    enemyHpMult: 1.75,
+    enemyAtkMult: 1.55,
+    goldReward: 560,
+    fameReward: 38,
+    expReward: 140,
+    dropId: 'wyvern_scale',
+    dropQty: 2,
+    name: { 'zh-TW': '危險山脈・飛龍絕壁', en: 'Perilous Peaks · Wyvern Crag', ja: '危険山脈・飛竜の絶壁' },
+    subtitle: { 'zh-TW': '險峻飛龍巢穴・掉落蒼穹飛龍逆鱗', en: 'High-altitude wyvern nest dropping Wyvern Scales', ja: '険しき飛竜の巣・蒼穹ワイバーンの鱗' },
+  },
+  {
+    rank: 'S',
+    recommendedLv: 8,
+    floorHex: '#29121d',
+    accentHex: 0xf43f5e,
+    enemyHpMult: 2.3,
+    enemyAtkMult: 1.9,
+    goldReward: 920,
+    fameReward: 65,
+    expReward: 220,
+    dropId: 'astral_feather',
+    dropQty: 2,
+    name: { 'zh-TW': '終焉屠龍聖殿', en: 'Dragon Sovereign Sanctum', ja: '終焉の屠竜聖殿' },
+    subtitle: { 'zh-TW': '傳說古龍神獸領域・最高難度討伐', en: 'Legendary Ancient Dragon Sanctum · Ultimate Trial', ja: '伝説の古龍神獣領域・最高難度討伐' },
+  },
 ];
 
 export interface CgDef {
@@ -305,7 +499,7 @@ export const CG_LIST: CgDef[] = [
     id: 'cg_04',
     img: './assets/cg/cg_04_dungeon_victory.webp',
     title: { 'zh-TW': '暗影回廊凱旋榮耀', en: 'Triumph in the Shadow Cloister', ja: '影の回廊・凱旋の栄光' },
-    hint: { 'zh-TW': '在 2.5D 地下城擊敗全部 3 波魔物並凱旋回城', en: 'Clear all 3 waves in the 2.5D Dungeon', ja: '2.5Dダンジョンの全3ウェーブを制覇する' },
+    hint: { 'zh-TW': '在任意難度 2.5D 地下城擊敗全部 3 波魔物並凱旋回城', en: 'Clear all 3 waves in any 2.5D Dungeon', ja: '任意の2.5Dダンジョンの全3ウェーブを制覇する' },
   },
 ];
 
@@ -345,9 +539,30 @@ export function generateGuildCandidates(seed = Date.now()): PartyMember[] {
   return list;
 }
 
-export function createInitialSave(playerName: string, apostle: ApostleId, town: TownId): SaveState {
+export function getEffectiveCombatStats(save: SaveState): { totalAtk: number; totalDef: number; gearAtk: number; gearDef: number } {
+  const equippedIds = [save.equipped.weapon, save.equipped.armor, save.equipped.accessory].filter(Boolean) as string[];
+  let gearAtk = 0;
+  let gearDef = 0;
+  for (const id of equippedIds) {
+    const item = EQUIP_ITEMS.find((e) => e.id === id);
+    if (item) {
+      gearAtk += item.atkBonus;
+      gearDef += item.defBonus;
+    }
+  }
   return {
-    version: 2,
+    totalAtk: save.stats.atk + gearAtk,
+    totalDef: save.stats.def + gearDef,
+    gearAtk,
+    gearDef,
+  };
+}
+
+export function createInitialSave(playerName: string, apostle: ApostleId, town: TownId): SaveState {
+  const ownedHouses: Record<TownId, number> = { elven: 0, dwarven: 0, beastkin: 0 };
+  ownedHouses[town] = 1;
+  return {
+    version: 3,
     playerName: playerName.trim() || 'Traveler',
     apostle,
     town,
@@ -356,6 +571,8 @@ export function createInitialSave(playerName: string, apostle: ApostleId, town: 
     timeOfDay: 'morning',
     location: 'home',
     houseTier: 1,
+    ownedHouses,
+    hasWorldMap: false,
     stats: {
       stamina: 100,
       maxStamina: 100,
@@ -364,26 +581,35 @@ export function createInitialSave(playerName: string, apostle: ApostleId, town: 
       fame: 10,
       mood: 82,
       fatigue: 5,
-      gold: 260,
+      gold: 280,
       atk: 18,
       def: 8,
       level: 1,
       exp: 0,
     },
     materials: { flour: 2, coffee: 2, berries: 1, milk: 2, spices: 1 },
+    drops: { slime_gel: 0, shadow_core: 0, golem_shard: 0, wyvern_scale: 0, astral_feather: 0 },
     potions: 2,
     ownedItems: [],
+    equipped: { weapon: null, armor: null, accessory: null },
     party: [],
     shop: {
       opened: false,
+      closed: false,
+      name: '',
       type: 'cafe',
       level: 1,
+      branches: 1,
       staffCount: 0,
+      fame: 0,
       recipesUnlocked: ['star_latte', 'moon_parfait'],
       dailyRevenue: 0,
+      joinedMerchantGuild: false,
+      revenueLogs: [],
     },
     unlockedCgs: [],
     dungeonsCleared: 0,
+    clearedRanks: [],
     jobsCompleted: 0,
     strollsCompleted: 0,
     wildernessExplored: 0,

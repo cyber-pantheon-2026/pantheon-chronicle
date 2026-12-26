@@ -233,4 +233,104 @@ export const SIDE_QUESTS: QuestDef[] = [
     progressText: (s, l) =>
       `${Math.min(2, s.strollsCompleted)} / 2 ${l === 'en' ? 'Strolls' : l === 'ja' ? '回' : '次'}`,
   },
+  {
+    id: 'side_05_slime_gel',
+    category: 'side',
+    title: {
+      'zh-TW': '討伐委託：蒐集星光史萊姆凝露',
+      en: 'Hunt Request: Collect Astral Slime Gel',
+      ja: '討伐依頼：星光スライムゼリー収集',
+    },
+    story: {
+      'zh-TW': '鍊金工房急需 D 級地牢「低語苔蘚遺跡」掉落的星光史萊姆凝露，蒐集 2 份即可領取豐厚賞金！',
+      en: 'The alchemy workshop needs 2 Astral Slime Gels from the Rank D Whispering Moss Ruins.',
+      ja: '錬金工房がD級遺跡で手に入る星光スライムゼリーを2個求めている！',
+    },
+    objective: {
+      'zh-TW': '背包持有「星光史萊姆凝露」達 2 個（攻略 D 級地牢掉落）。',
+      en: 'Hold 2 Astral Slime Gels in your bag (dropped in Rank D Dungeon).',
+      ja: '「星光スライムゼリー」を2個所持する（D級ダンジョンで入手）。',
+    },
+    rewards: { gold: 180, fame: 12, potions: 1 },
+    isComplete: (s) => (s.drops?.slime_gel ?? 0) >= 2,
+    progressText: (s, l) =>
+      `${Math.min(2, s.drops?.slime_gel ?? 0)} / 2 ${l === 'en' ? 'Gels' : l === 'ja' ? '個' : '個'}`,
+  },
+  {
+    id: 'side_06_shadow_hunt',
+    category: 'side',
+    title: {
+      'zh-TW': '討伐委託：淨化 C 級暗影回廊',
+      en: 'Hunt Request: Purge Rank C Shadow Cloister',
+      ja: '討伐依頼：C級影の回廊の浄化',
+    },
+    story: {
+      'zh-TW': '暗影回廊的魔核能量暴走，公會懸賞能通關 C 級迷宮並帶回暗影魔核的精銳冒險者！',
+      en: 'Clear the Rank C Shadow Cloister dungeon and claim the Guild bounty.',
+      ja: 'C級ダンジョン「影の回廊」を制覇してギルドの懸賞金を獲得しよう！',
+    },
+    objective: {
+      'zh-TW': '通關 C 級地下城「暗影回廊迷宮」1 次。',
+      en: 'Clear Rank C Shadow Cloister once.',
+      ja: 'C級ダンジョン「影の回廊迷宮」を1回制覇する。',
+    },
+    rewards: { gold: 280, fame: 18, potions: 2 },
+    isComplete: (s) => (s.clearedRanks || []).includes('C'),
+    progressText: (s, l) =>
+      (s.clearedRanks || []).includes('C')
+        ? l === 'en' ? '1 / 1 Cleared' : l === 'ja' ? '1 / 1 制覇' : '1 / 1 已通關'
+        : l === 'en' ? '0 / 1 Cleared' : l === 'ja' ? '0 / 1 未達成' : '0 / 1 尚未通關',
+  },
+  {
+    id: 'side_07_merchant_guild',
+    category: 'side',
+    title: {
+      'zh-TW': '商業公會：加入商會並取得世界地圖',
+      en: 'Merchants Guild: Join & Acquire World Map',
+      ja: '商業ギルド：加盟と世界地図の入手',
+    },
+    story: {
+      'zh-TW': '商業公會誠邀有遠見的店主加盟！在店鋪加入商業公會並於大城市購入世界大地圖，開啟跨城商業帝國！',
+      en: 'Join the Merchants Guild from your shop and purchase a World Map in a Grand City.',
+      ja: 'マイショップから商業ギルドへ加盟し、大都市で世界地図を購入しよう！',
+    },
+    objective: {
+      'zh-TW': '加入商業公會，並於大城市（矮人／獸人）市場購買「世界大地圖」。',
+      en: 'Join the Merchants Guild and purchase the World Map in a Grand City.',
+      ja: '商業ギルドに加盟し、大都市マーケットで「世界地図」を購入する。',
+    },
+    rewards: { gold: 360, fame: 25 },
+    isComplete: (s) => Boolean(s.shop.joinedMerchantGuild && s.hasWorldMap),
+    progressText: (s, l) =>
+      `${(s.shop.joinedMerchantGuild ? 1 : 0) + (s.hasWorldMap ? 1 : 0)} / 2 ${l === 'en' ? 'Done' : l === 'ja' ? '達成' : '完成'}`,
+  },
+  {
+    id: 'side_08_dragon_slayer',
+    category: 'side',
+    title: {
+      'zh-TW': '傳說委託：終焉山脈屠龍試煉（S 級）',
+      en: 'Legend Request: Rank S Dragon Sanctum',
+      ja: '伝説依頼：S級・終焉の屠竜聖殿',
+    },
+    story: {
+      'zh-TW': '古老精靈與神獸流傳的最高懸賞——踏入 S 級「終焉屠龍聖殿」並凱旋歸來，成為大陸公認的屠龍勇者！',
+      en: 'The supreme legend of the continent—conquer the Rank S Dragon Sovereign Sanctum!',
+      ja: '大陸最高峰の伝説依頼――S級「終焉の屠竜聖殿」を制覇せよ！',
+    },
+    objective: {
+      'zh-TW': '通關 S 級地下城「終焉屠龍聖殿」1 次。',
+      en: 'Clear the Rank S Dragon Sovereign Sanctum.',
+      ja: 'S級ダンジョン「終焉の屠竜聖殿」を制覇する。',
+    },
+    rewards: {
+      gold: 880,
+      fame: 60,
+      titleBadge: { 'zh-TW': '星界屠龍聖者', en: 'Astral Dragonslayer', ja: '星界の竜殺し' },
+    },
+    isComplete: (s) => (s.clearedRanks || []).includes('S'),
+    progressText: (s, l) =>
+      (s.clearedRanks || []).includes('S')
+        ? l === 'en' ? '1 / 1 Slain' : l === 'ja' ? '1 / 1 討伐' : '1 / 1 已討伐'
+        : l === 'en' ? '0 / 1 Slain' : l === 'ja' ? '0 / 1 未討伐' : '0 / 1 尚未討伐',
+  },
 ];

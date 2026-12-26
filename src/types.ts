@@ -5,6 +5,9 @@ export type ClassId = 'unassigned' | 'mage' | 'swordsman' | 'rogue';
 export type TimeOfDay = 'morning' | 'noon' | 'evening' | 'night';
 export type ShopType = 'cafe' | 'bistro' | 'bakery';
 export type CgId = 'cg_01' | 'cg_02' | 'cg_03' | 'cg_04';
+export type DungeonRank = 'D' | 'C' | 'B' | 'A' | 'S';
+export type EquipSlot = 'weapon' | 'armor' | 'accessory';
+
 export type ScreenMode =
   | 'creator'
   | 'home'
@@ -18,6 +21,7 @@ export type ScreenMode =
   | 'dungeon';
 
 export type MaterialId = 'flour' | 'coffee' | 'berries' | 'milk' | 'spices';
+export type DropId = 'slime_gel' | 'shadow_core' | 'golem_shard' | 'wyvern_scale' | 'astral_feather';
 
 export interface PlayerStats {
   stamina: number;
@@ -45,13 +49,33 @@ export interface PartyMember {
   accent: string;
 }
 
+export interface ShopRevenueLog {
+  day: number;
+  revenue: number;
+  cost: number;
+  profit: number;
+  note: string;
+}
+
 export interface ShopState {
   opened: boolean;
+  closed: boolean;
+  name: string;
   type: ShopType;
   level: number;
+  branches: number;
   staffCount: number;
+  fame: number;
   recipesUnlocked: string[];
   dailyRevenue: number;
+  joinedMerchantGuild: boolean;
+  revenueLogs: ShopRevenueLog[];
+}
+
+export interface EquippedGear {
+  weapon: string | null;
+  armor: string | null;
+  accessory: string | null;
 }
 
 export interface SaveState {
@@ -64,14 +88,19 @@ export interface SaveState {
   timeOfDay: TimeOfDay;
   location: 'home' | 'town_map' | 'outskirts';
   houseTier: number;
+  ownedHouses: Record<TownId, number>;
+  hasWorldMap: boolean;
   stats: PlayerStats;
   materials: Record<MaterialId, number>;
+  drops: Record<DropId, number>;
   potions: number;
   ownedItems: string[];
+  equipped: EquippedGear;
   party: PartyMember[];
   shop: ShopState;
   unlockedCgs: CgId[];
   dungeonsCleared: number;
+  clearedRanks: DungeonRank[];
   jobsCompleted: number;
   strollsCompleted: number;
   wildernessExplored: number;
