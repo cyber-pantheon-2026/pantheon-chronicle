@@ -282,8 +282,8 @@ export const TOWNS: TownDef[] = [
     shopLandCost: 1380,
     worldX: 25,
     worldY: 74,
-    bg: './assets/backgrounds/beastkin.webp',
-    mapBg: './assets/backgrounds/map_frost_town.webp',
+    bg: './assets/backgrounds/map_border_town.webp',
+    mapBg: './assets/backgrounds/map_border_town.webp',
     specialty: 'flour',
     desc: {
       'zh-TW': '西南霜月同盟的迷霧海灣小鎮，治安險惡但黑市回報豐厚（D/C 級地牢）。',

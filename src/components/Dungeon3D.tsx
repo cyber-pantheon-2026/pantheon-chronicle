@@ -378,7 +378,22 @@ export const Dungeon3D: React.FC<Dungeon3DProps> = ({ t, locale, save, dungeonIn
     playerRing.position.set(0, 0.04, 3.2);
     scene.add(playerRing);
 
-    const [monTexA, monTexB] = createMonsterSpriteTextures(rank);
+    const sheetByRank: Record<DungeonRank, string> = {
+      D: './assets/sprites/dungeon/monster_slime_sheet.png',
+      C: './assets/sprites/dungeon/monster_goblin_sheet.png',
+      B: './assets/sprites/dungeon/monster_skeleton_sheet.png',
+      A: './assets/sprites/dungeon/monster_golem_sheet.png',
+      S: './assets/sprites/dungeon/monster_golem_sheet.png',
+    };
+    const monSheetTex = texLoader.load(sheetByRank[rank]);
+    monSheetTex.colorSpace = THREE.SRGBColorSpace;
+    monSheetTex.wrapS = THREE.RepeatWrapping;
+    monSheetTex.repeat.set(1 / 3, 1);
+
+    const coreSheetTex = texLoader.load('./assets/sprites/dungeon/dungeon_crystal_sheet.png');
+    coreSheetTex.colorSpace = THREE.SRGBColorSpace;
+    coreSheetTex.wrapS = THREE.RepeatWrapping;
+    coreSheetTex.repeat.set(1 / 3, 1);
 
     interface EnemyEnt {
       mesh: THREE.Object3D;
@@ -409,26 +424,17 @@ export const Dungeon3D: React.FC<Dungeon3DProps> = ({ t, locale, save, dungeonIn
       }
 
       if (room.kind === 'core') {
-        // Giant glowing Dungeon Core Crystal in the center + 2 guardians
-        const coreGroup = new THREE.Group();
-        const crystal = new THREE.Mesh(
-          new THREE.OctahedronGeometry(1.35, 0),
-          new THREE.MeshStandardMaterial({
-            color: dungeonDef.accentHex,
-            emissive: dungeonDef.accentHex,
-            emissiveIntensity: 0.75,
-            roughness: 0.2,
-            metalness: 0.4,
-          })
-        );
-        crystal.position.y = 1.85;
-        coreGroup.add(crystal);
-        coreGroup.position.set(0, 0, -2.6);
-        scene.add(coreGroup);
+        // Hand-painted 3-frame Dungeon Core Crystal Sprite (intact -> cracked -> bursting) + 2 guardians
+        const coreMat = new THREE.SpriteMaterial({ map: coreSheetTex, transparent: true });
+        const coreSprite = new THREE.Sprite(coreMat);
+        coreSprite.scale.set(3.2, 3.2, 1);
+        coreSprite.position.set(0, 1.7, -2.6);
+        scene.add(coreSprite);
 
         const coreMaxHp = Math.round((150 + save.stats.level * 22) * dungeonDef.enemyHpMult);
         enemies.push({
-          mesh: coreGroup,
+          mesh: coreSprite,
+          spriteMat: coreMat,
           isCore: true,
           hp: coreMaxHp,
           maxHp: coreMaxHp,
@@ -440,9 +446,9 @@ export const Dungeon3D: React.FC<Dungeon3DProps> = ({ t, locale, save, dungeonIn
 
         // 2 Core Guardians
         for (let i = 0; i < 2; i++) {
-          const smat = new THREE.SpriteMaterial({ map: monTexA, transparent: true });
+          const smat = new THREE.SpriteMaterial({ map: monSheetTex, transparent: true });
           const sp = new THREE.Sprite(smat);
-          sp.scale.set(2.1, 2.1, 1);
+          sp.scale.set(2.2, 2.2, 1);
           sp.position.set(i === 0 ? -3.4 : 3.4, 1.15, -1.2);
           scene.add(sp);
           const hp = Math.round((68 + save.stats.level * 11) * dungeonDef.enemyHpMult);
@@ -461,9 +467,9 @@ export const Dungeon3D: React.FC<Dungeon3DProps> = ({ t, locale, save, dungeonIn
       } else {
         const count = room.kind === 'treasure' ? 2 : 3;
         for (let i = 0; i < count; i++) {
-          const smat = new THREE.SpriteMaterial({ map: monTexA, transparent: true });
+          const smat = new THREE.SpriteMaterial({ map: monSheetTex, transparent: true });
           const sp = new THREE.Sprite(smat);
-          sp.scale.set(2.0, 2.0, 1);
+          sp.scale.set(2.15, 2.15, 1);
           const angle = (i / count) * Math.PI * 2 + 0.5;
           sp.position.set(Math.cos(angle) * 4.2, 1.1, Math.sin(angle) * 3.2 - 1.5);
           scene.add(sp);
@@ -632,19 +638,23 @@ export const Dungeon3D: React.FC<Dungeon3DProps> = ({ t, locale, save, dungeonIn
           }
         }
 
-        // Animate 2-frame monsters & core crystal
-        const monFrame = Math.floor(animClock / 0.28) % 2 === 0 ? monTexA : monTexB;
+        // Animate 3-frame hand-painted sprite sheets for monsters & Dungeon Core
+        const monFrameIdx = Math.floor(animClock / 0.22) % 3;
+        monSheetTex.offset.x = monFrameIdx / 3;
         let coreHpPct = 0;
         for (const en of enemies) {
           if (en.hitFlash > 0) en.hitFlash -= dt;
           if (en.isCore) {
-            en.mesh.rotation.y += dt * 1.4;
-            en.mesh.position.y = Math.sin(animClock * 2.5) * 0.22;
             coreHpPct = Math.max(0, Math.round((en.hp / en.maxHp) * 100));
+            const coreFrame = coreHpPct > 65 ? 0 : coreHpPct > 30 ? 1 : 2;
+            coreSheetTex.offset.x = coreFrame / 3;
+            en.mesh.position.y = 1.7 + Math.sin(animClock * 2.5) * 0.18;
+            if (en.spriteMat) {
+              en.spriteMat.color.setHex(en.hitFlash > 0 ? 0xff99aa : 0xffffff);
+            }
             continue;
           }
           if (en.spriteMat) {
-            en.spriteMat.map = monFrame;
             en.spriteMat.color.setHex(en.hitFlash > 0 ? 0xff7777 : 0xffffff);
           }
           const dx = playerSprite.position.x - en.mesh.position.x;
@@ -731,8 +741,8 @@ export const Dungeon3D: React.FC<Dungeon3DProps> = ({ t, locale, save, dungeonIn
       window.removeEventListener('resize', onResize);
       floorTex.dispose();
       playerTex.dispose();
-      monTexA.dispose();
-      monTexB.dispose();
+      monSheetTex.dispose();
+      coreSheetTex.dispose();
       renderer.dispose();
     };
   }, [dungeonDef, dungeonInstance.id, dungeonInstance.name, locale, maxHp, rank, save.apostle, save.party, save.potions, save.stats.level, totalAtk, totalDef]);
