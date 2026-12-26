@@ -1263,6 +1263,7 @@ export default function App() {
       {cloudOpen && save && (
         <CloudSaveModal
           t={t}
+          locale={locale}
           save={save}
           onImport={(imported) => {
             setSave(imported);
