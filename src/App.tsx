@@ -55,6 +55,9 @@ import {
 import { AlchemyMapModal } from './components/AlchemyMapModal';
 import { HaggleModal } from './components/HaggleModal';
 import { ChronicleV2HubModal, type V2HubTab } from './components/ChronicleV2HubModal';
+import { TownHD2DScreen } from './components/TownHD2DScreen';
+import { JobMinigameModal } from './components/JobMinigameModal';
+import type { JobMinigameKind, JobMinigameOutcome } from './engine/jobMinigames';
 import { TRANSLATIONS } from './i18n';
 import {
   COUNTRIES,
@@ -79,7 +82,6 @@ import { clearLocalSave, loadLocalSave, persistLocalSave } from './engine/cloudS
 import { bgm } from './engine/audio';
 import { CreatorScreen } from './components/CreatorScreen';
 import { HomeScreen } from './components/HomeScreen';
-import { TownMapScreen } from './components/TownMapScreen';
 import { FacilityKind, TownFacilityScreen } from './components/TownFacilityScreen';
 import { OutskirtsScreen } from './components/OutskirtsScreen';
 import { Dungeon3D, DungeonResult } from './components/Dungeon3D';
@@ -148,6 +150,7 @@ export default function App() {
   const [cloudOpen, setCloudOpen] = useState(false);
   const [alchemyOpen, setAlchemyOpen] = useState(false);
   const [v2HubTab, setV2HubTab] = useState<V2HubTab | null>(null);
+  const [activeJobGame, setActiveJobGame] = useState<JobMinigameKind | null>(null);
   const [haggleReq, setHaggleReq] = useState<{
     mode: 'buy' | 'sell';
     merchantId: string;
@@ -1687,25 +1690,32 @@ export default function App() {
         )}
 
         {screen === 'town_map' && save && (
-          <TownMapScreen
+          <TownHD2DScreen
             t={t}
             locale={locale}
             save={save}
-            hopKey={standeeHopKey}
-            onTapStandee={() => handleTapStandee('town_map')}
             toast={toast}
             onReturnHome={() => {
               setSave({ ...save, location: 'home' });
               setScreen('home');
             }}
             onOpenQuests={() => setQuestsOpen(true)}
+            onOpenAlchemy={() => setAlchemyOpen(true)}
+            onOpenV2Hub={(tab) => setV2HubTab(tab)}
+            onOpenJobMinigame={(kind) => {
+              const cost = kind === 'fishing' || kind === 'gathering' ? 60 : 90;
+              if (!canAffordTime(save.currentMinute, cost)) {
+                showToast(`⏰ 今日 18:00 前剩餘時間不足（需 ⏱️${formatDurationHours(cost)}），請先回自宅睡覺！`);
+                return;
+              }
+              setActiveJobGame(kind);
+            }}
             onNavigate={(next) => {
               if (next === 'outskirts') {
                 setSave({ ...save, location: 'outskirts' });
               }
               setScreen(next);
             }}
-            onTownStroll={handleTownStroll}
           />
         )}
 
@@ -2177,6 +2187,43 @@ export default function App() {
             });
             setSave(updated);
             showToast(`🎓 修畢「${course.name[locale]}」！`);
+          }}
+        />
+      )}
+
+      {activeJobGame && save && (
+        <JobMinigameModal
+          kind={activeJobGame}
+          locale={locale}
+          onClose={() => setActiveJobGame(null)}
+          onComplete={(outcome: JobMinigameOutcome) => {
+            const { nextMinute, nextTimeOfDay } = consumeTime(save.currentMinute, outcome.timeCostMin);
+            const nextHerbs = { ...save.alchemyIngredients };
+            for (const [k, qty] of Object.entries(outcome.harvestedHerbs)) {
+              if (qty) nextHerbs[k as AlchemyIngredientId] = (nextHerbs[k as AlchemyIngredientId] || 0) + qty;
+            }
+            const nextStats = {
+              ...save.stats,
+              gold: save.stats.gold + outcome.goldEarned,
+              fame: save.stats.fame + outcome.fameEarned,
+              fatigue: Math.min(100, save.stats.fatigue + 12),
+              ...(outcome.statDelta
+                ? { [outcome.statDelta.key]: save.stats[outcome.statDelta.key] + outcome.statDelta.amount }
+                : {}),
+            };
+            const updated = checkAndTriggerFameEvents({
+              ...save,
+              currentMinute: nextMinute,
+              timeOfDay: nextTimeOfDay,
+              alchemyIngredients: nextHerbs,
+              guildMerit: save.guildMerit + (save.adventurerRegistered ? outcome.meritEarned : 0),
+              jobsCompleted: save.jobsCompleted + 1,
+              fishCatchCount: outcome.kind === 'fishing' ? save.fishCatchCount + 1 : save.fishCatchCount,
+              stats: nextStats,
+            });
+            setSave(updated);
+            setActiveJobGame(null);
+            showToast(outcome.summary[locale]);
           }}
         />
       )}

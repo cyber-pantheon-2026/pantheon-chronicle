@@ -189,3 +189,33 @@ describe('Pantheon Chronicle v2.0 — 5 Macro World Simulation Pillars', () => {
     expect(ACADEMY_COURSES.length).toBe(3);
   });
 });
+
+import {
+  evaluateBlacksmithScore,
+  evaluateGatheringScore,
+  evaluateTavernScore,
+  rollFishCatch,
+} from '../jobMinigames';
+
+describe('Pantheon Chronicle v3.0 — 4 Playable Part-Time Job Minigames', () => {
+  it('rolls riverside fish species deterministically across Common/Uncommon/Rare drops', () => {
+    expect(rollFishCatch(0.1).id).toBe('grass_carp');
+    expect(rollFishCatch(0.6).id).toBe('crucian');
+    expect(rollFishCatch(0.95).id).toBe('starlight_koi');
+  });
+
+  it('scores Blacksmith Forge, Tavern Rush, and Cliffside Herb Gathering into Gold/Fame/Alchemy herbs', () => {
+    const forgeS = evaluateBlacksmithScore(4, 1);
+    expect(forgeS.grade).toBe('S');
+    expect(forgeS.statDelta?.key).toBe('atk');
+    expect(forgeS.harvestedHerbs.emberroot).toBe(1);
+
+    const tavernS = evaluateTavernScore(8, 5);
+    expect(tavernS.grade).toBe('S');
+    expect(tavernS.statDelta?.key).toBe('charm');
+
+    const gatherA = evaluateGatheringScore({ sunleaf: 2, moonmoss: 2 });
+    expect(gatherA.grade).toBe('A');
+    expect(gatherA.harvestedHerbs.sunleaf).toBe(2);
+  });
+});
