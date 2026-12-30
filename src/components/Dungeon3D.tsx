@@ -293,8 +293,8 @@ export const Dungeon3D: React.FC<Dungeon3DProps> = ({ t, locale, save, dungeonIn
     const dungeonCoreTex = texLoader.load('./assets/sprites/dungeon/prop_dungeon_core.png');
     dungeonCoreTex.colorSpace = THREE.SRGBColorSpace;
 
-    // Wave 3 Lineage-Style 8-Direction x 4-Frame Battle Hero Sprite (512x1024: cols=idle,move,attack,hit; rows=S,SW,W,NW,N,NE,E,SE)
-    const playerTex = texLoader.load('./assets/sprites/dungeon/hero_knight_8dir.png');
+    // Wave 3.1 Cyber Pantheon Chosen Apostle 8-Direction x 4-Frame Battle Sprite (512x1024)
+    const playerTex = texLoader.load(`./assets/sprites/apostles/${save.apostle}_8dir.png`);
     playerTex.colorSpace = THREE.SRGBColorSpace;
     playerTex.wrapS = THREE.RepeatWrapping;
     playerTex.wrapT = THREE.RepeatWrapping;

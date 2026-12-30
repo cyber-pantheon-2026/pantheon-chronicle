@@ -3261,6 +3261,59 @@ button:disabled {
   pointer-events: none;
 }
 
+/* ===== v3.1 Brown Dust 2 Style VN Half-Body Portrait Dialogue Overlay ===== */
+.vn-overlay-stage {
+  position: absolute;
+  inset: 0;
+  z-index: 45;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  padding: 0 1.25rem 1.1rem;
+  background: linear-gradient(180deg, rgba(10, 7, 22, 0.12) 0%, rgba(10, 7, 22, 0.68) 100%);
+  pointer-events: auto;
+}
+
+.vn-portraits-row {
+  width: 100%;
+  max-width: 920px;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  padding: 0 1.5rem;
+  margin-bottom: -16px;
+  pointer-events: none;
+}
+
+.vn-half-standee {
+  height: 250px;
+  max-width: 44%;
+  object-fit: contain;
+  object-position: bottom center;
+  filter: drop-shadow(0 8px 20px rgba(0, 0, 0, 0.65));
+}
+
+.vn-npc-bust {
+  height: 215px;
+  max-width: 44%;
+  object-fit: contain;
+  object-position: bottom center;
+  filter: drop-shadow(0 8px 18px rgba(15, 23, 42, 0.72));
+}
+
+.vn-dialog-box {
+  width: 100%;
+  max-width: 920px;
+  padding: 0.95rem 1.25rem;
+  border-radius: 16px;
+  border: 1.5px solid rgba(250, 204, 21, 0.55);
+  background: rgba(15, 11, 30, 0.92);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65);
+  z-index: 2;
+}
+
 @media (max-width: 760px) {
   .hd2d-quick-bar {
     top: auto;
@@ -3271,5 +3324,21 @@ button:disabled {
   .hd2d-minimap {
     width: 106px;
     height: 106px;
+  }
+  .vn-overlay-stage {
+    padding: 0 0.65rem 0.75rem;
+  }
+  .vn-portraits-row {
+    padding: 0 0.35rem;
+    margin-bottom: -10px;
+  }
+  .vn-half-standee {
+    height: 165px;
+  }
+  .vn-npc-bust {
+    height: 145px;
+  }
+  .vn-dialog-box {
+    padding: 0.75rem 0.85rem;
   }
 }

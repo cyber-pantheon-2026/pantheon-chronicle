@@ -81,7 +81,7 @@ import { DialogueContext, getDialogueLines } from './data/dialogue';
 import { clearLocalSave, loadLocalSave, persistLocalSave } from './engine/cloudSave';
 import { bgm } from './engine/audio';
 import { CreatorScreen } from './components/CreatorScreen';
-import { HomeScreen } from './components/HomeScreen';
+import { HomeInterior25D } from './components/HomeInterior25D';
 import { FacilityKind, TownFacilityScreen } from './components/TownFacilityScreen';
 import { OutskirtsScreen } from './components/OutskirtsScreen';
 import { Dungeon3D, DungeonResult } from './components/Dungeon3D';
@@ -1667,25 +1667,21 @@ export default function App() {
         )}
 
         {screen === 'home' && save && (
-          <HomeScreen
+          <HomeInterior25D
             t={t}
             locale={locale}
             save={save}
-            hopKey={standeeHopKey}
-            onTapStandee={() => handleTapStandee('home')}
-            onSleepHome={handleSleepHome}
-            onSleepInn={handleSleepInn}
-            onCampOutdoors={handleCampOutdoors}
-            onBuyOrUpgradeHouse={handleBuyOrUpgradeHouse}
-            onHomeActivity={handleHomeActivity}
-            onOpenInventory={() => setInventoryOpen(true)}
-            onOpenQuests={() => setQuestsOpen(true)}
-            onOpenCg={() => setCgOpen(true)}
+            toast={toast}
             onGoTown={() => {
               setSave({ ...save, location: 'town_map' });
               setScreen('town_map');
             }}
-            toast={toast}
+            onSleepHome={handleSleepHome}
+            onOpenAlchemy={() => setAlchemyOpen(true)}
+            onOpenInventory={() => setInventoryOpen(true)}
+            onOpenQuests={() => setQuestsOpen(true)}
+            onOpenCg={() => setCgOpen(true)}
+            onBuyOrUpgradeHouse={handleBuyOrUpgradeHouse}
           />
         )}
 
@@ -1709,6 +1705,24 @@ export default function App() {
                 return;
               }
               setActiveJobGame(kind);
+            }}
+            onCollectHiddenLoot={(gold, herb, label) => {
+              setSave((prev) => {
+                if (!prev) return prev;
+                const nextIng = { ...prev.alchemyIngredients };
+                if (herb) {
+                  nextIng[herb] = (nextIng[herb] || 0) + 1;
+                }
+                return {
+                  ...prev,
+                  alchemyIngredients: nextIng,
+                  stats: {
+                    ...prev.stats,
+                    gold: prev.stats.gold + gold,
+                  },
+                };
+              });
+              showToast(`✨ 探索發現【${label}】！獲得 +${gold} G${herb ? ' & 稀有藥草 +1' : ''}`);
             }}
             onNavigate={(next) => {
               if (next === 'outskirts') {

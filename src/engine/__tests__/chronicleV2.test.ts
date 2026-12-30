@@ -219,3 +219,31 @@ describe('Pantheon Chronicle v3.0 — 4 Playable Part-Time Job Minigames', () =>
     expect(gatherA.harvestedHerbs.sunleaf).toBe(2);
   });
 });
+
+import { getTownLayoutV31 } from '../../data/townLayoutsV31';
+
+describe('Pantheon Chronicle v3.1 — 3x Multi-Tiered HD-2D Town Layouts & Field Exploration', () => {
+  it('provides 3 distinct 3x larger town archetypes (forest, imperial, harbor) with hidden loot & Imperial Magic Academy', () => {
+    const forest = getTownLayoutV31('elven');
+    const imperial = getTownLayoutV31('imperial');
+    const harbor = getTownLayoutV31('frost');
+
+    expect(forest.archetype).toBe('forest');
+    expect(imperial.archetype).toBe('imperial');
+    expect(harbor.archetype).toBe('harbor');
+
+    expect(forest.worldW).toBeGreaterThanOrEqual(40);
+    expect(imperial.worldW).toBeGreaterThanOrEqual(40);
+    expect(harbor.worldW).toBeGreaterThanOrEqual(40);
+
+    // Distinct elevation & hidden loot per town
+    expect(forest.hiddenLoot.length).toBeGreaterThanOrEqual(2);
+    expect(imperial.hiddenLoot.length).toBeGreaterThanOrEqual(2);
+    expect(harbor.hiddenLoot.length).toBeGreaterThanOrEqual(2);
+
+    // Grand Imperial City exclusive Magic Academy hotspot
+    expect(imperial.hotspots.some((h) => h.kind === 'academy')).toBe(true);
+    expect(forest.hotspots.some((h) => h.kind === 'academy')).toBe(false);
+    expect(harbor.hotspots.some((h) => h.kind === 'caravan')).toBe(true);
+  });
+});
