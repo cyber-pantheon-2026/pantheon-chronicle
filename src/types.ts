@@ -8,7 +8,61 @@ export type ShopType = 'cafe' | 'bistro' | 'bakery';
 export type ShopOwnership = 'rent' | 'owned';
 export type CgId = 'cg_01' | 'cg_02' | 'cg_03' | 'cg_04';
 export type DungeonRank = 'D' | 'C' | 'B' | 'A' | 'S';
+export type AdventurerRank = 'F' | 'E' | 'D' | 'C' | 'B' | 'A' | 'S';
 export type EquipSlot = 'weapon' | 'armor' | 'accessory';
+
+export type AlchemyIngredientId =
+  | 'sunleaf'
+  | 'moonmoss'
+  | 'emberroot'
+  | 'frostcap'
+  | 'windbloom'
+  | 'voidcrystal'
+  | 'star_salt'
+  | 'dragon_ash';
+
+export type PotionEffectId =
+  | 'heal'
+  | 'mana'
+  | 'swift'
+  | 'berserk'
+  | 'fire_ward'
+  | 'dragonblood'
+  | 'philosopher';
+
+export interface BrewedPotion {
+  id: string;
+  effectId: PotionEffectId;
+  tier: 1 | 2 | 3;
+  baseValue: number;
+  createdDay: number;
+}
+
+export interface NobleContractState {
+  id: string;
+  unlockedAtFame: number;
+  completed: boolean;
+}
+
+export type WorldEconomyPhase = 'peace' | 'war' | 'monster_tide' | 'royal_festival';
+
+export interface BankLoan {
+  id: string;
+  principal: number;
+  dailyRate: number; // e.g., 0.04 (4%/day)
+  dueDay: number;
+  takenDay: number;
+  remaining: number;
+}
+
+export interface SupplyShipment {
+  id: string;
+  source: 'local' | 'manor' | 'caravan';
+  itemKind: 'material' | 'alchemy';
+  itemId: string;
+  qty: number;
+  arriveDay: number;
+}
 
 export type ScreenMode =
   | 'creator'
@@ -18,6 +72,10 @@ export type ScreenMode =
   | 'facility_jobs'
   | 'facility_shop'
   | 'facility_market'
+  | 'facility_alchemy'
+  | 'facility_caravan'
+  | 'facility_bank'
+  | 'facility_academy'
   | 'facility_equip'
   | 'facility_cathedral'
   | 'facility_library'
@@ -113,6 +171,36 @@ export interface SaveState {
   classId: ClassId;
   day: number;
   timeOfDay: TimeOfDay;
+  /** v2.0 Strict Daily Clock in minutes from midnight: 540 (09:00 AM) -> 1080 (18:00 / 06:00 PM) */
+  currentMinute: number;
+  /** v2.0 Adventurer Guild Registration & Rank System (F -> S) */
+  adventurerRegistered: boolean;
+  adventurerRank: AdventurerRank;
+  guildMerit: number;
+  /** v2.0 Potion Craft Alchemy Map herbs/minerals, Fog-of-War explored points & bottled potions */
+  alchemyIngredients: Record<AlchemyIngredientId, number>;
+  alchemyExplored: Array<[number, number]>;
+  brewedPotions: BrewedPotion[];
+  /** v2.0 Trade Caravan completed runs & Noble/Lord Fame milestone events */
+  caravanRunsCompleted: number;
+  triggeredFameEvents: string[];
+  completedNobleContracts: string[];
+  /** v2.0 Daily merchant stock purchased counters keyed by `${day}:${merchantId}:${itemKey}` */
+  dailyMerchantBought: Record<string, number>;
+  /** v2.0 Daily merchant haggle lockout keys `${day}:${merchantId}` */
+  dailyMerchantLocked: Record<string, boolean>;
+  /** v2.0 Macro World Pillars: Bank, Multi-Guilds, Supply Chain, Sales Unlock Tree, Academy & World Economy */
+  bankDeposit: number;
+  bankLoans: BankLoan[];
+  joinedAlchemistGuild: boolean;
+  joinedMerchantsGuild: boolean;
+  manorHerbGardenLevel: number;
+  manorOrchardLevel: number;
+  logisticsWagonLevel: number;
+  pendingShipments: SupplyShipment[];
+  unlockedSalesNodes: string[];
+  academyCoursesCompleted: string[];
+  worldPhaseOverride: WorldEconomyPhase | null;
   location: 'home' | 'town_map' | 'outskirts';
   houseTier: number;
   ownedHouses: Record<TownId, number>;

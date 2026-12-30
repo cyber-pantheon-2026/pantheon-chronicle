@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { Backpack, Cloud, RotateCcw, Volume2, VolumeX } from 'lucide-react';
+import { Backpack, Cloud, FlaskConical, Landmark, RotateCcw, Volume2, VolumeX } from 'lucide-react';
 import {
   ActivityTheaterResult,
+  AlchemyIngredientId,
   ApostleId,
+  BrewedPotion,
   CgId,
   ClassId,
   DropId,
@@ -20,6 +22,39 @@ import {
   TownDungeonInstance,
   TownId,
 } from './types';
+import {
+  ACTION_TIME_COSTS,
+  canAffordTime,
+  canEnterDungeonRank,
+  consumeTime,
+  DAY_START_MINUTE,
+  FAME_MILESTONE_EVENTS,
+  findMatchingPotionIndex,
+  formatClock,
+  formatDurationHours,
+  getNewlyTriggeredFameEvents,
+  getNextPromotion,
+  getPotionTierLabel,
+  POTION_NODE_MAP,
+  type DailyMerchant,
+  type MerchantStockItem,
+  type TradeRouteDef,
+} from './engine/chronicleV2';
+import {
+  ALCHEMIST_GUILD_FEE,
+  computeShippingQuote,
+  createLoan,
+  MERCHANTS_GUILD_FEE,
+  resolveWorldPhase,
+  SALES_UNLOCK_TREE,
+  settleMorningBankAndEstate,
+  type AcademyCourseDef,
+  type LoanOfferDef,
+  type SalesTreeNodeDef,
+} from './engine/macroWorldV2';
+import { AlchemyMapModal } from './components/AlchemyMapModal';
+import { HaggleModal } from './components/HaggleModal';
+import { ChronicleV2HubModal, type V2HubTab } from './components/ChronicleV2HubModal';
 import { TRANSLATIONS } from './i18n';
 import {
   COUNTRIES,
@@ -111,6 +146,16 @@ export default function App() {
   const [inventoryOpen, setInventoryOpen] = useState(false);
   const [cgOpen, setCgOpen] = useState(false);
   const [cloudOpen, setCloudOpen] = useState(false);
+  const [alchemyOpen, setAlchemyOpen] = useState(false);
+  const [v2HubTab, setV2HubTab] = useState<V2HubTab | null>(null);
+  const [haggleReq, setHaggleReq] = useState<{
+    mode: 'buy' | 'sell';
+    merchantId: string;
+    merchantName: string;
+    itemLabel: string;
+    basePrice: number;
+    onSuccess: (finalPrice: number) => void;
+  } | null>(null);
   const [newGameConfirm, setNewGameConfirm] = useState(false);
   const [vnText, setVnText] = useState<string | null>(null);
   const [vnLineIdx, setVnLineIdx] = useState(0);
@@ -178,23 +223,38 @@ export default function App() {
     setScreen('creator');
   };
 
-  const isCurfewBlocked = (s: SaveState) => s.timeOfDay === 'night' || s.stats.fatigue >= 85;
+  const isCurfewBlocked = (s: SaveState) => s.currentMinute >= 1080 || s.timeOfDay === 'night' || s.stats.fatigue >= 85;
+
+  const checkAndTriggerFameEvents = (nextSave: SaveState): SaveState => {
+    const newly = getNewlyTriggeredFameEvents(nextSave.stats.fame, nextSave.triggeredFameEvents);
+    if (newly.length === 0) return nextSave;
+    const first = newly[0];
+    showToast(`👑 ${first.title[locale]}`);
+    return {
+      ...nextSave,
+      triggeredFameEvents: [...nextSave.triggeredFameEvents, ...newly.map((e) => e.id)],
+    };
+  };
 
   const handleRunJob = (job: JobDef) => {
     if (!save) return;
-    if (isCurfewBlocked(save)) {
-      showToast(t.tooTired);
+    if (isCurfewBlocked(save) || !canAffordTime(save.currentMinute, ACTION_TIME_COSTS.notice_job)) {
+      showToast(
+        locale === 'en'
+          ? `Not enough time before 06:00 PM (needs ${formatDurationHours(ACTION_TIME_COSTS.notice_job)})!`
+          : `今日 18:00 前剩餘時間不足（此委託需 ⏱️${formatDurationHours(ACTION_TIME_COSTS.notice_job)}），請先回房睡覺！`
+      );
       return;
     }
     const great = Math.random() < 0.32 + save.stats.mood * 0.002;
     const mult = great ? 1.35 : 1.0;
     const goldGain = Math.round(job.gold * mult);
     const statGain = Math.round(job.statGain * mult);
-    const { day, timeOfDay, passiveGold } = advanceTime(save);
+    const { nextMinute, nextTimeOfDay } = consumeTime(save.currentMinute, ACTION_TIME_COSTS.notice_job);
 
     const nextStats = {
       ...save.stats,
-      gold: save.stats.gold + goldGain + passiveGold,
+      gold: save.stats.gold + goldGain,
       fatigue: Math.min(100, save.stats.fatigue + job.fatigue),
       stamina: Math.max(10, save.stats.stamina - 12),
       mood: Math.max(0, Math.min(100, save.stats.mood + (great ? 6 : -2))),
@@ -204,50 +264,92 @@ export default function App() {
           : save.stats[job.statKey] + statGain,
     };
 
-    setSave({ ...save, day, timeOfDay, stats: nextStats, jobsCompleted: save.jobsCompleted + 1 });
+    const updated = checkAndTriggerFameEvents({
+      ...save,
+      currentMinute: nextMinute,
+      timeOfDay: nextTimeOfDay,
+      guildMerit: save.guildMerit + (save.adventurerRegistered ? 12 : 0),
+      stats: nextStats,
+      jobsCompleted: save.jobsCompleted + 1,
+    });
+    setSave(updated);
     setTheater({
-      title: job.name[locale],
-      subtitle: t.townJobsPin,
+      title: `${job.name[locale]} (⏱️${formatDurationHours(ACTION_TIME_COSTS.notice_job)})`,
+      subtitle: `${t.townJobsPin} · ${formatClock(nextMinute)}`,
       lines: job.lines[locale],
       isGreatSuccess: great,
       deltas: [
-        { label: t.statGold, value: `+${goldGain + passiveGold} G`, positive: true },
+        { label: t.statGold, value: `+${goldGain} G`, positive: true },
         { label: job.statKey.toUpperCase(), value: `+${statGain}`, positive: true },
+        ...(save.adventurerRegistered ? [{ label: 'MERIT', value: '+12', positive: true }] : []),
         { label: t.statFatigue, value: `+${job.fatigue}`, positive: false },
       ],
     });
   };
 
-  // Sleeping at owned home ALWAYS transitions to next day Morning + settles Manor auto-harvest & wages!
+  // Sleeping at owned home ALWAYS transitions to next day 09:00 AM + settles Bank/Loans, Estate Herb Garden, Shipments & Sales Tree!
   const handleSleepHome = () => {
     if (!save) return;
+    const nextDay = save.day + 1;
     const localTier = save.ownedHouses[save.town] || 1;
     const tierDef = HOUSE_TIERS.find((h) => h.tier === localTier) || HOUSE_TIERS[0];
     const { passiveGold } = advanceTime({ ...save, timeOfDay: 'night' });
-    const { nextMaterials, wageCost, harvestSummary } = settleMorningManors(save);
+    const { nextMaterials, wageCost } = settleMorningManors(save);
+    const macro = settleMorningBankAndEstate(save, nextDay);
+    const worldPhase = resolveWorldPhase(nextDay, save.mainQuestIndex, save.worldPhaseOverride);
+
+    // Add Estate Orchard materials + arrived shipments
+    const mergedMaterials = { ...nextMaterials };
+    for (const [k, v] of Object.entries(macro.harvestedMats)) {
+      if (v) mergedMaterials[k as MaterialId] = (mergedMaterials[k as MaterialId] || 0) + v;
+    }
+    const mergedHerbs = { ...save.alchemyIngredients };
+    for (const [k, v] of Object.entries(macro.harvestedHerbs)) {
+      if (v) mergedHerbs[k as AlchemyIngredientId] = (mergedHerbs[k as AlchemyIngredientId] || 0) + v;
+    }
+    for (const sh of macro.arrivedShipments) {
+      if (sh.itemKind === 'alchemy') {
+        mergedHerbs[sh.itemId as AlchemyIngredientId] = (mergedHerbs[sh.itemId as AlchemyIngredientId] || 0) + sh.qty;
+      } else {
+        mergedMaterials[sh.itemId as MaterialId] = (mergedMaterials[sh.itemId as MaterialId] || 0) + sh.qty;
+      }
+    }
+
+    // Sales Unlock Tree passive daily shop bonus
+    const salesBonus = SALES_UNLOCK_TREE.filter((n) => save.unlockedSalesNodes.includes(n.id)).reduce(
+      (sum, n) => sum + n.dailyRevenueBonus,
+      0
+    );
+    const totalShopPassive = Math.round((passiveGold + (save.shop.opened ? salesBonus : 0)) * worldPhase.foodLuxuryMult);
 
     setSave({
       ...save,
-      day: save.day + 1,
+      day: nextDay,
       timeOfDay: 'morning',
-      materials: nextMaterials,
+      currentMinute: DAY_START_MINUTE,
+      materials: mergedMaterials,
+      alchemyIngredients: mergedHerbs,
+      bankDeposit: macro.nextBankDeposit,
+      bankLoans: macro.nextLoans,
+      pendingShipments: macro.remainingShipments,
       stats: {
         ...save.stats,
         stamina: save.stats.maxStamina,
         fatigue: Math.max(0, save.stats.fatigue - tierDef.sleepFatigueDrop),
         mood: Math.min(100, save.stats.mood + 18),
-        gold: Math.max(0, save.stats.gold + passiveGold - wageCost),
+        fame: Math.max(0, save.stats.fame - macro.overduePenaltyFame),
+        gold: Math.max(0, save.stats.gold + totalShopPassive - wageCost),
       },
     });
-    if (harvestSummary.length > 0) {
-      showToast(`🌾 清晨莊園自動收成入庫（薪資 -${wageCost}G）`);
+    if (macro.arrivedShipments.length > 0 || Object.keys(macro.harvestedHerbs).length > 0) {
+      showToast(`🌅 09:00 AM 莊園收成與物流包裹已入庫！`);
     }
     setTheater({
-      title: tierDef.name[locale],
-      subtitle: t.dayLabel.replace('{d}', String(save.day + 1)),
+      title: `${tierDef.name[locale]} · 09:00 AM`,
+      subtitle: `${t.dayLabel.replace('{d}', String(nextDay))} · ${worldPhase.icon} ${worldPhase.name[locale]}`,
       lines:
         locale === 'en'
-          ? ['Sleeping peacefully until dawn in your residence…', 'Good morning! Refreshed and ready for a brand-new day!']
+          ? ['Waking up refreshed at 09:00 AM!', `Daily Gazette: ${worldPhase.headline.en}`]
           : locale === 'ja'
           ? ['自宅のふかふかベッドで翌朝までぐっすり就寝…', 'おはよう！疲れがしっかり抜けて清々しい朝を迎えた！']
           : ['在溫暖的自宅安心沉睡直到隔日清晨…', '早安！體力全滿，疲勞也大幅消散，迎接全新一天！'],
@@ -1436,11 +1538,22 @@ export default function App() {
           <img src="./assets/ui/cp_boot_logo.png" alt="" className="brand-crest" />
           <div className="brand-titles">
             <strong>{t.gameTitle}</strong>
-            {save && screen !== 'creator' && (
-              <span className="day-pill">
-                {t.dayLabel.replace('{d}', String(save.day))} · {t.timeNames[save.timeOfDay]}
-              </span>
-            )}
+            {save && screen !== 'creator' && (() => {
+              const wp = resolveWorldPhase(save.day, save.mainQuestIndex, save.worldPhaseOverride);
+              return (
+                <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                  <span className="day-pill" data-testid="clock-pill">
+                    {t.dayLabel.replace('{d}', String(save.day))} · ⏰ {formatClock(save.currentMinute)}
+                  </span>
+                  <span className="day-pill" style={{ borderColor: 'rgba(250,204,21,0.45)', color: '#FDE047' }}>
+                    {save.adventurerRegistered ? `🏅 Rank ${save.adventurerRank}` : '📜 未登記'}
+                  </span>
+                  <span className="day-pill hide-xs" style={{ borderColor: wp.accent }}>
+                    {wp.icon} {wp.name[locale]}
+                  </span>
+                </div>
+              );
+            })()}
           </div>
         </div>
 
@@ -1480,6 +1593,24 @@ export default function App() {
 
           {save && screen !== 'creator' && (
             <>
+              <button
+                type="button"
+                className="btn-gold-xs"
+                data-testid="open-alchemy-btn"
+                onClick={() => setAlchemyOpen(true)}
+              >
+                <FlaskConical size={14} />
+                <span className="hide-xs">{locale === 'en' ? 'Alchemy' : locale === 'ja' ? '錬金地図' : '鍊金地圖'}</span>
+              </button>
+              <button
+                type="button"
+                className="btn-gold-xs"
+                data-testid="open-v2-hub-btn"
+                onClick={() => setV2HubTab('merchants')}
+              >
+                <Landmark size={14} />
+                <span className="hide-xs">{locale === 'en' ? 'Commerce Hub' : locale === 'ja' ? '商道ハブ' : '商道公會'}</span>
+              </button>
               <button
                 type="button"
                 className="btn-glass-sm"
@@ -1645,6 +1776,21 @@ export default function App() {
               setScreen('town_map');
             }}
             onEnterDungeon={(dungeon) => {
+              if (!canEnterDungeonRank(save, dungeon.rank)) {
+                showToast(
+                  !save.adventurerRegistered
+                    ? '📜 請先到「商道公會 → 冒險者與貴族」辦理冒險家登記！'
+                    : `🏅 進入 ${dungeon.rank} 級地下城需要冒險家 Rank ${dungeon.rank}（目前 Rank ${save.adventurerRank}）！`
+                );
+                setV2HubTab('guild');
+                return;
+              }
+              if (!canAffordTime(save.currentMinute, ACTION_TIME_COSTS.dungeon)) {
+                showToast(`⏰ 今日 18:00 前剩餘時間不足（地下城需 ⏱️${formatDurationHours(ACTION_TIME_COSTS.dungeon)}）！`);
+                return;
+              }
+              const { nextMinute, nextTimeOfDay } = consumeTime(save.currentMinute, ACTION_TIME_COSTS.dungeon);
+              setSave({ ...save, currentMinute: nextMinute, timeOfDay: nextTimeOfDay });
               setActiveDungeon(dungeon);
               setScreen('dungeon');
             }}
@@ -1732,6 +1878,331 @@ export default function App() {
             setScreen(imported.location);
           }}
           onClose={() => setCloudOpen(false)}
+        />
+      )}
+
+      {alchemyOpen && save && (
+        <AlchemyMapModal
+          locale={locale}
+          save={save}
+          onClose={() => setAlchemyOpen(false)}
+          onCompleteBrew={({ consumedIngredients, newlyExplored, potion, failed }) => {
+            const nextIng = { ...save.alchemyIngredients };
+            for (const [k, qty] of Object.entries(consumedIngredients)) {
+              if (qty) nextIng[k as AlchemyIngredientId] = Math.max(0, (nextIng[k as AlchemyIngredientId] || 0) - qty);
+            }
+            const { nextMinute, nextTimeOfDay } = consumeTime(save.currentMinute, ACTION_TIME_COSTS.alchemy);
+            const nextPotions = potion ? [...save.brewedPotions, potion] : save.brewedPotions;
+            const fameGain = potion ? (potion.tier === 3 ? 10 : potion.tier === 2 ? 6 : 3) : 0;
+            const updated = checkAndTriggerFameEvents({
+              ...save,
+              currentMinute: nextMinute,
+              timeOfDay: nextTimeOfDay,
+              alchemyIngredients: nextIng,
+              alchemyExplored: newlyExplored,
+              brewedPotions: nextPotions,
+              potions: potion?.effectId === 'heal' ? save.potions + 1 : save.potions,
+              stats: { ...save.stats, fame: save.stats.fame + fameGain },
+            });
+            setSave(updated);
+            setAlchemyOpen(false);
+            if (potion) {
+              const def = POTION_NODE_MAP[potion.effectId];
+              showToast(`⚗️ 煉製成功！${def.icon} ${def.name[locale]} (${getPotionTierLabel(potion.tier)})`);
+            } else if (failed) {
+              showToast('☠️ 觸及骷髏區，藥水煉製失敗！');
+            }
+          }}
+        />
+      )}
+
+      {v2HubTab && save && (
+        <ChronicleV2HubModal
+          locale={locale}
+          save={save}
+          initialTab={v2HubTab}
+          onClose={() => setV2HubTab(null)}
+          onOpenAlchemy={() => {
+            setV2HubTab(null);
+            setAlchemyOpen(true);
+          }}
+          onStartHaggle={(req) => setHaggleReq(req)}
+          onBuyMerchantItem={(merchant: DailyMerchant, item: MerchantStockItem, finalPrice: number) => {
+            if (save.stats.gold < finalPrice) {
+              showToast(t.notEnoughGold);
+              return;
+            }
+            const boughtKey = `${save.day}:${merchant.id}:${item.itemKey}`;
+            const nextMaterials = { ...save.materials };
+            const nextHerbs = { ...save.alchemyIngredients };
+            if (item.kind === 'alchemy' && item.alchemyId) {
+              nextHerbs[item.alchemyId] = (nextHerbs[item.alchemyId] || 0) + 1;
+            } else if (item.materialId) {
+              nextMaterials[item.materialId] = (nextMaterials[item.materialId] || 0) + 1;
+            }
+            setSave({
+              ...save,
+              materials: nextMaterials,
+              alchemyIngredients: nextHerbs,
+              dailyMerchantBought: {
+                ...save.dailyMerchantBought,
+                [boughtKey]: (save.dailyMerchantBought[boughtKey] || 0) + 1,
+              },
+              stats: { ...save.stats, gold: save.stats.gold - finalPrice },
+            });
+            showToast(`🛒 購得 ${item.icon} ${item.name[locale]} (-${finalPrice}G)`);
+          }}
+          onSellPotion={(potion: BrewedPotion, merchantName: string, finalPrice: number) => {
+            const updated = checkAndTriggerFameEvents({
+              ...save,
+              brewedPotions: save.brewedPotions.filter((p) => p.id !== potion.id),
+              stats: { ...save.stats, gold: save.stats.gold + finalPrice, fame: save.stats.fame + 4 },
+            });
+            setSave(updated);
+            showToast(`💰 售出藥水給 ${merchantName} (+${finalPrice}G)`);
+          }}
+          onRegisterAdventurer={() => {
+            setSave({ ...save, adventurerRegistered: true, adventurerRank: 'F', guildMerit: save.guildMerit + 10 });
+            showToast('📜 冒險家登記完成！已領取 Rank F 冒險者證 (+10 功績)');
+          }}
+          onTakeRankExam={() => {
+            const promo = getNextPromotion(save.adventurerRank);
+            if (!promo) return;
+            const updated = checkAndTriggerFameEvents({
+              ...save,
+              adventurerRank: promo.toRank,
+              stats: {
+                ...save.stats,
+                gold: save.stats.gold - promo.feeGold + promo.rewardGold,
+                fame: save.stats.fame + 15,
+              },
+            });
+            setSave(updated);
+            showToast(`🏅 恭喜晉升冒險家 Rank ${promo.toRank}！(+${promo.rewardGold}G)`);
+          }}
+          onJoinGuild={(g) => {
+            const fee = g === 'alchemist' ? ALCHEMIST_GUILD_FEE : MERCHANTS_GUILD_FEE;
+            if (save.stats.gold < fee) return;
+            setSave({
+              ...save,
+              joinedAlchemistGuild: g === 'alchemist' ? true : save.joinedAlchemistGuild,
+              joinedMerchantsGuild: g === 'merchants' ? true : save.joinedMerchantsGuild,
+              alchemyIngredients:
+                g === 'alchemist'
+                  ? { ...save.alchemyIngredients, voidcrystal: (save.alchemyIngredients.voidcrystal || 0) + 2 }
+                  : save.alchemyIngredients,
+              stats: { ...save.stats, gold: save.stats.gold - fee, fame: save.stats.fame + 12 },
+            });
+            showToast(g === 'alchemist' ? '⚗️ 已加盟星界鍊金工會（贈送虛空結晶×2）！' : '⚖️ 已加盟商會聯盟（享貸款與運費折扣）！');
+          }}
+          onCompleteNobleContract={(eventId) => {
+            const ev = FAME_MILESTONE_EVENTS.find((e) => e.id === eventId);
+            if (!ev || !ev.reqPotionEffect) return;
+            const idx = findMatchingPotionIndex(save.brewedPotions, ev.reqPotionEffect, ev.reqPotionMinTier || 1);
+            if (idx < 0) return;
+            const nextPots = [...save.brewedPotions];
+            nextPots.splice(idx, 1);
+            const { nextMinute, nextTimeOfDay } = consumeTime(save.currentMinute, ACTION_TIME_COSTS.noble_contract);
+            const updated = checkAndTriggerFameEvents({
+              ...save,
+              currentMinute: nextMinute,
+              timeOfDay: nextTimeOfDay,
+              brewedPotions: nextPots,
+              guildMerit: save.guildMerit + ev.rewardMerit,
+              completedNobleContracts: [...save.completedNobleContracts, ev.id],
+              stats: {
+                ...save.stats,
+                gold: save.stats.gold + ev.rewardGold,
+                fame: save.stats.fame + ev.rewardFame,
+              },
+            });
+            setSave(updated);
+            showToast(`👑 貴族特約完成！+${ev.rewardGold}G · +${ev.rewardFame} 名聲`);
+          }}
+          onRunCaravan={(route: TradeRouteDef) => {
+            if (save.stats.gold < route.buyCost || !canAffordTime(save.currentMinute, ACTION_TIME_COSTS.caravan)) return;
+            const wp = resolveWorldPhase(save.day, save.mainQuestIndex, save.worldPhaseOverride);
+            const { nextMinute, nextTimeOfDay } = consumeTime(save.currentMinute, ACTION_TIME_COSTS.caravan);
+            const ambush = Math.random() * 100 < route.riskPct;
+            const wonAmbush = !ambush || save.stats.atk >= 22;
+            const rev = wonAmbush ? Math.round(route.baseRevenue * wp.foodLuxuryMult) : Math.round(route.buyCost * 0.6);
+            const bonusHerb = Math.random() < 0.45 ? 1 : 0;
+            const updated = checkAndTriggerFameEvents({
+              ...save,
+              currentMinute: nextMinute,
+              timeOfDay: nextTimeOfDay,
+              caravanRunsCompleted: save.caravanRunsCompleted + 1,
+              guildMerit: save.guildMerit + (save.adventurerRegistered ? 15 : 0),
+              alchemyIngredients: {
+                ...save.alchemyIngredients,
+                windbloom: (save.alchemyIngredients.windbloom || 0) + bonusHerb,
+              },
+              stats: {
+                ...save.stats,
+                gold: save.stats.gold - route.buyCost + rev,
+                fame: save.stats.fame + (wonAmbush ? route.fameGain : 2),
+              },
+            });
+            setSave(updated);
+            setV2HubTab(null);
+            setTheater({
+              title: route.goodsName[locale],
+              subtitle: `🐪 跑商結算 · ${formatClock(nextMinute)}`,
+              lines: ambush
+                ? wonAmbush
+                  ? ['途中遭遇強盜攔截！你憑藉戰力成功擊退盜匪並平安送達貨物！']
+                  : ['途中遭遇強盜攔截，損失了部分貨物…（提升 ATK 可擊退強盜）']
+                : ['商隊一路順風抵達鄰鎮！特產大賣並順路採集到稀有草藥！'],
+              isGreatSuccess: wonAmbush && !ambush,
+              deltas: [
+                { label: 'NET GOLD', value: `${rev - route.buyCost >= 0 ? '+' : ''}${rev - route.buyCost} G`, positive: rev >= route.buyCost },
+                { label: 'FAME', value: `+${wonAmbush ? route.fameGain : 2}`, positive: true },
+              ],
+            });
+          }}
+          onOrderSupply={(source, itemKind, itemId, qty, unitCost) => {
+            const wp = resolveWorldPhase(save.day, save.mainQuestIndex, save.worldPhaseOverride);
+            const q = computeShippingQuote(source, qty, unitCost, save.logisticsWagonLevel, save.joinedMerchantsGuild, wp);
+            if (save.stats.gold < q.totalGold) return;
+            if (q.transitDays === 0) {
+              setSave({
+                ...save,
+                alchemyIngredients:
+                  itemKind === 'alchemy'
+                    ? { ...save.alchemyIngredients, [itemId]: (save.alchemyIngredients[itemId as AlchemyIngredientId] || 0) + qty }
+                    : save.alchemyIngredients,
+                stats: { ...save.stats, gold: save.stats.gold - q.totalGold },
+              });
+              showToast(`📦 當地批發即時入庫 ×${qty} (-${q.totalGold}G)`);
+            } else {
+              setSave({
+                ...save,
+                pendingShipments: [
+                  ...save.pendingShipments,
+                  {
+                    id: `ship_${Date.now()}`,
+                    source,
+                    itemKind,
+                    itemId,
+                    qty,
+                    arriveDay: save.day + q.transitDays,
+                  },
+                ],
+                stats: { ...save.stats, gold: save.stats.gold - q.totalGold },
+              });
+              showToast(`🚚 跨城物流已發車！預計 Day ${save.day + q.transitDays} 09:00 送達`);
+            }
+          }}
+          onUpgradeWagon={() => {
+            const cost = 320 * save.logisticsWagonLevel;
+            if (save.stats.gold < cost || save.logisticsWagonLevel >= 3) return;
+            setSave({
+              ...save,
+              logisticsWagonLevel: save.logisticsWagonLevel + 1,
+              stats: { ...save.stats, gold: save.stats.gold - cost },
+            });
+            showToast(`🐎 特快馬車升級至 Lv.${save.logisticsWagonLevel + 1}！`);
+          }}
+          onUnlockSalesNode={(node: SalesTreeNodeDef) => {
+            if (save.stats.gold < node.unlockCost || save.unlockedSalesNodes.includes(node.id)) return;
+            setSave({
+              ...save,
+              unlockedSalesNodes: [...save.unlockedSalesNodes, node.id],
+              stats: { ...save.stats, gold: save.stats.gold - node.unlockCost, fame: save.stats.fame + 8 },
+            });
+            showToast(`🌳 解鎖販售品項：${node.name[locale]}！`);
+          }}
+          onBankDeposit={(amt) => {
+            if (save.stats.gold < amt) return;
+            setSave({ ...save, bankDeposit: save.bankDeposit + amt, stats: { ...save.stats, gold: save.stats.gold - amt } });
+            showToast(`🏦 存入王室銀行 ${amt}G（日息 2%）`);
+          }}
+          onBankWithdraw={(amt) => {
+            if (save.bankDeposit < amt) return;
+            setSave({ ...save, bankDeposit: save.bankDeposit - amt, stats: { ...save.stats, gold: save.stats.gold + amt } });
+            showToast(`🏦 提領 ${amt}G`);
+          }}
+          onTakeLoan={(offer: LoanOfferDef) => {
+            const loan = createLoan(offer, save.day, save.joinedMerchantsGuild);
+            setSave({
+              ...save,
+              bankLoans: [...save.bankLoans, loan],
+              stats: { ...save.stats, gold: save.stats.gold + offer.principal },
+            });
+            showToast(`💰 已核貸 ${offer.principal}G（期限 Day ${loan.dueDay}）`);
+          }}
+          onRepayLoan={(loanId) => {
+            const ln = save.bankLoans.find((l) => l.id === loanId);
+            if (!ln || save.stats.gold < ln.remaining) return;
+            setSave({
+              ...save,
+              bankLoans: save.bankLoans.filter((l) => l.id !== loanId),
+              stats: { ...save.stats, gold: save.stats.gold - ln.remaining, fame: save.stats.fame + 5 },
+            });
+            showToast(`✅ 貸款已結清！信用名聲 +5`);
+          }}
+          onUpgradeEstate={(kind) => {
+            const cost = kind === 'herb' ? 280 + save.manorHerbGardenLevel * 260 : 240 + save.manorOrchardLevel * 220;
+            if (save.stats.gold < cost) return;
+            setSave({
+              ...save,
+              manorHerbGardenLevel: kind === 'herb' ? Math.min(3, save.manorHerbGardenLevel + 1) : save.manorHerbGardenLevel,
+              manorOrchardLevel: kind === 'orchard' ? Math.min(3, save.manorOrchardLevel + 1) : save.manorOrchardLevel,
+              stats: { ...save.stats, gold: save.stats.gold - cost },
+            });
+            showToast(`🏡 莊園設施升級成功！隔日 09:00 AM 自動豐收直供！`);
+          }}
+          onTakeAcademyCourse={(course: AcademyCourseDef) => {
+            if (save.stats.gold < course.tuitionGold || !canAffordTime(save.currentMinute, course.timeCostMin)) return;
+            const { nextMinute, nextTimeOfDay } = consumeTime(save.currentMinute, course.timeCostMin);
+            const extraExplored: Array<[number, number]> =
+              course.id === 'course_alchemy_precision'
+                ? [[130, 104]]
+                : course.id === 'course_pantheon_chronicle'
+                ? [[-148, -64], [130, 104]]
+                : [];
+            const updated = checkAndTriggerFameEvents({
+              ...save,
+              currentMinute: nextMinute,
+              timeOfDay: nextTimeOfDay,
+              academyCoursesCompleted: [...save.academyCoursesCompleted, course.id],
+              alchemyExplored: [...save.alchemyExplored, ...extraExplored],
+              stats: {
+                ...save.stats,
+                gold: save.stats.gold - course.tuitionGold,
+                magic: save.stats.magic + course.bonusMagic,
+                atk: save.stats.atk + course.bonusAtk,
+                fame: save.stats.fame + course.bonusFame,
+              },
+            });
+            setSave(updated);
+            showToast(`🎓 修畢「${course.name[locale]}」！`);
+          }}
+        />
+      )}
+
+      {haggleReq && save && (
+        <HaggleModal
+          locale={locale}
+          mode={haggleReq.mode}
+          itemLabel={haggleReq.itemLabel}
+          merchantName={haggleReq.merchantName}
+          basePrice={haggleReq.basePrice}
+          onConfirm={(finalPrice) => {
+            const fn = haggleReq.onSuccess;
+            setHaggleReq(null);
+            fn(finalPrice);
+          }}
+          onFailed={() => {
+            const lockKey = `${save.day}:${haggleReq.merchantId}`;
+            setSave({
+              ...save,
+              dailyMerchantLocked: { ...save.dailyMerchantLocked, [lockKey]: true },
+            });
+            setHaggleReq(null);
+            showToast('💢 商人耐心歸零，今日拒絕再與你議價！');
+          }}
+          onCancel={() => setHaggleReq(null)}
         />
       )}
 

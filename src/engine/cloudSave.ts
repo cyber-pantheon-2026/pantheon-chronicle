@@ -1,5 +1,6 @@
 import { SaveState, ShopState, TownId } from '../types';
 import { createEmptyShop, generateTownDungeons } from '../data/gameData';
+import { createDefaultAlchemyIngredients, DAY_START_MINUTE } from './chronicleV2';
 
 export const SAVE_STORAGE_KEY = 'cp-chronicle-save-v2';
 
@@ -90,7 +91,38 @@ export function normalizeSaveState(rawObj: unknown): SaveState | null {
 
   return {
     ...(parsed as SaveState),
-    version: 4,
+    version: 5,
+    currentMinute: typeof parsed.currentMinute === 'number' ? parsed.currentMinute : DAY_START_MINUTE,
+    adventurerRegistered: parsed.adventurerRegistered ?? false,
+    adventurerRank: parsed.adventurerRank ?? 'F',
+    guildMerit: parsed.guildMerit ?? 0,
+    alchemyIngredients: {
+      ...createDefaultAlchemyIngredients(),
+      ...(parsed.alchemyIngredients || {}),
+    },
+    alchemyExplored: Array.isArray(parsed.alchemyExplored) && parsed.alchemyExplored.length > 0
+      ? parsed.alchemyExplored
+      : [[0, 0]],
+    brewedPotions: Array.isArray(parsed.brewedPotions) ? parsed.brewedPotions : [],
+    caravanRunsCompleted: parsed.caravanRunsCompleted ?? 0,
+    triggeredFameEvents: Array.isArray(parsed.triggeredFameEvents) ? parsed.triggeredFameEvents : [],
+    completedNobleContracts: Array.isArray(parsed.completedNobleContracts) ? parsed.completedNobleContracts : [],
+    dailyMerchantBought: parsed.dailyMerchantBought ?? {},
+    dailyMerchantLocked: parsed.dailyMerchantLocked ?? {},
+    bankDeposit: parsed.bankDeposit ?? 0,
+    bankLoans: Array.isArray(parsed.bankLoans) ? parsed.bankLoans : [],
+    joinedAlchemistGuild: parsed.joinedAlchemistGuild ?? false,
+    joinedMerchantsGuild: parsed.joinedMerchantsGuild ?? false,
+    manorHerbGardenLevel: parsed.manorHerbGardenLevel ?? 0,
+    manorOrchardLevel: parsed.manorOrchardLevel ?? 0,
+    logisticsWagonLevel: parsed.logisticsWagonLevel ?? 1,
+    pendingShipments: Array.isArray(parsed.pendingShipments) ? parsed.pendingShipments : [],
+    unlockedSalesNodes:
+      Array.isArray(parsed.unlockedSalesNodes) && parsed.unlockedSalesNodes.length > 0
+        ? parsed.unlockedSalesNodes
+        : ['basic_bakery'],
+    academyCoursesCompleted: Array.isArray(parsed.academyCoursesCompleted) ? parsed.academyCoursesCompleted : [],
+    worldPhaseOverride: parsed.worldPhaseOverride ?? null,
     location: loc,
     ownedHouses: mergedHouses,
     hasCountryMap: parsed.hasCountryMap ?? false,

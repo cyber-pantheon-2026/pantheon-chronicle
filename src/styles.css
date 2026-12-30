@@ -2746,3 +2746,320 @@ button:disabled {
   height: 100%;
   background: linear-gradient(90deg, #fb7185, #f43f5e);
 }
+
+/* ── Pantheon Chronicle v2.0: Alchemy Map, Haggling & Macro Commerce Hub ── */
+.v2-modal-wide,
+.v2-hub-shell {
+  padding: 1.15rem 1.25rem;
+  border-radius: 18px;
+  border: 1px solid rgba(250, 204, 21, 0.35);
+  background: linear-gradient(160deg, rgba(22, 16, 44, 0.96), rgba(11, 8, 26, 0.97));
+  color: #f8fafc;
+}
+
+.modal-header-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.btn-icon-sm {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.08);
+  color: #f8fafc;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.btn-gold-xs,
+.btn-glass-xs {
+  padding: 0.28rem 0.6rem;
+  border-radius: 8px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.btn-gold-xs {
+  border: 1px solid rgba(250, 204, 21, 0.55);
+  background: linear-gradient(135deg, #f59e0b, #d97706);
+  color: #120c24;
+}
+
+.btn-glass-xs {
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.08);
+  color: #f8fafc;
+}
+
+.btn-gold-xs:disabled,
+.btn-glass-xs:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.alchemy-grid-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(240px, 0.9fr);
+  gap: 1rem;
+  margin-top: 0.85rem;
+}
+
+.alchemy-canvas {
+  width: 100%;
+  height: auto;
+  border-radius: 14px;
+  border: 1px solid rgba(250, 204, 21, 0.32);
+  cursor: grab;
+  display: block;
+}
+
+.alchemy-map-tools {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: flex;
+  gap: 0.3rem;
+}
+
+.alchemy-status-strip {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  font-size: 0.82rem;
+  margin-top: 0.5rem;
+  padding: 0.45rem 0.7rem;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.alchemy-alert {
+  margin-top: 0.45rem;
+  padding: 0.45rem 0.7rem;
+  border-radius: 10px;
+  background: rgba(250, 204, 21, 0.14);
+  border: 1px solid rgba(250, 204, 21, 0.35);
+  color: #fef08a;
+  font-size: 0.82rem;
+}
+
+.alchemy-controls-col {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.alchemy-ing-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.4rem;
+}
+
+.alchemy-ing-btn {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.45rem 0.6rem;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  color: #f8fafc;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.alchemy-ing-btn.is-selected {
+  border-color: #facc15;
+  background: rgba(250, 204, 21, 0.16);
+}
+
+.alchemy-grind-box {
+  padding: 0.55rem 0.7rem;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.alchemy-action-btns {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.haggle-price-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.55rem 0.85rem;
+  border-radius: 12px;
+  background: rgba(250, 204, 21, 0.1);
+  border: 1px solid rgba(250, 204, 21, 0.32);
+}
+
+.haggle-track {
+  position: relative;
+  height: 28px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  overflow: hidden;
+}
+
+.haggle-gold-zone {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: linear-gradient(180deg, rgba(250, 204, 21, 0.85), rgba(234, 179, 8, 0.55));
+}
+
+.haggle-needle {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 5px;
+  margin-left: -2.5px;
+  border-radius: 4px;
+  background: #ffffff;
+  box-shadow: 0 0 10px #fde047;
+}
+
+.v2-gazette-pill {
+  display: inline-flex;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+  margin-top: 0.35rem;
+  padding: 0.22rem 0.6rem;
+  border-radius: 999px;
+  border: 1px solid rgba(250, 204, 21, 0.4);
+  background: rgba(255, 255, 255, 0.06);
+  font-size: 0.78rem;
+  color: #e2e8f0;
+}
+
+.v2-clock-chip {
+  padding: 0.26rem 0.6rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.v2-tab-strip {
+  display: flex;
+  gap: 0.45rem;
+  padding: 0.65rem 0;
+  overflow-x: auto;
+  flex-shrink: 0;
+}
+
+.v2-tab-btn {
+  padding: 0.45rem 0.8rem;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  color: #cbd5e1;
+  font-size: 0.84rem;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.v2-tab-btn.is-active {
+  border-color: #facc15;
+  background: rgba(250, 204, 21, 0.18);
+  color: #fef08a;
+}
+
+.v2-hub-body {
+  flex: 1;
+  overflow-y: auto;
+  padding-right: 0.2rem;
+}
+
+.v2-section-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.v2-info-banner {
+  padding: 0.55rem 0.8rem;
+  border-radius: 10px;
+  background: rgba(139, 92, 246, 0.16);
+  border: 1px solid rgba(167, 139, 250, 0.35);
+  font-size: 0.82rem;
+  color: #e2e8f0;
+}
+
+.v2-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 0.75rem;
+}
+
+.v2-card {
+  padding: 0.85rem;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.v2-subbox {
+  padding: 0.65rem 0.75rem;
+  border-radius: 11px;
+  background: rgba(15, 23, 42, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.v2-item-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.35rem 0.5rem;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.55);
+  font-size: 0.82rem;
+}
+
+.v2-badge-gold,
+.v2-badge-green,
+.v2-badge-red,
+.v2-badge-muted {
+  padding: 0.14rem 0.45rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.v2-badge-gold { background: rgba(250, 204, 21, 0.2); color: #fde047; }
+.v2-badge-green { background: rgba(52, 211, 153, 0.2); color: #6ee7b7; }
+.v2-badge-red { background: rgba(239, 68, 68, 0.22); color: #fca5a5; }
+.v2-badge-muted { background: rgba(148, 163, 184, 0.18); color: #cbd5e1; }
+
+@media (max-width: 760px) {
+  .alchemy-grid-layout {
+    grid-template-columns: 1fr;
+  }
+  .v2-hub-shell {
+    height: 92vh !important;
+    padding: 0.8rem;
+  }
+  .v2-card-grid {
+    grid-template-columns: 1fr;
+  }
+}
