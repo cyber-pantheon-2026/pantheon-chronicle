@@ -146,129 +146,47 @@ export function getTownGroundY(x: number, z: number): number {
   return z < 0 ? 1.75 : 0.0;
 }
 
-/** Procedural crisp HD-2D pixel-art canvas texture generator (seamless fallback before Game Artist PNGs) */
-function makePixelBuildingTexture(roofHex: string, wallHex: string, icon: string, label: string): THREE.CanvasTexture {
+/** Clean floating signboard pill texture (wide 320x64 -> ZERO text truncation!) */
+function makeFloatingSignTexture(icon: string, label: string): THREE.CanvasTexture {
+  const cleanLabel = label.split(/[（(]/)[0].trim();
   const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 256;
+  c.width = 320;
+  c.height = 64;
   const ctx = c.getContext('2d')!;
-  ctx.imageSmoothingEnabled = false;
-  // Shadow base
-  ctx.fillStyle = 'rgba(0,0,0,0.22)';
+  ctx.fillStyle = 'rgba(14, 11, 28, 0.88)';
   ctx.beginPath();
-  ctx.ellipse(128, 240, 96, 12, 0, 0, Math.PI * 2);
+  ctx.roundRect(10, 8, 300, 48, 16);
   ctx.fill();
-  // Timber-framed medieval house body
-  ctx.fillStyle = wallHex;
-  ctx.fillRect(36, 108, 184, 130);
-  ctx.strokeStyle = '#3b2416';
-  ctx.lineWidth = 8;
-  ctx.strokeRect(36, 108, 184, 130);
-  // Timber beams
-  ctx.fillStyle = '#4a2e1b';
-  ctx.fillRect(36, 152, 184, 8);
-  ctx.fillRect(92, 108, 8, 130);
-  ctx.fillRect(156, 108, 8, 130);
-  // Steep shingled roof
-  ctx.fillStyle = roofHex;
-  ctx.beginPath();
-  ctx.moveTo(16, 114);
-  ctx.lineTo(128, 22);
-  ctx.lineTo(240, 114);
-  ctx.closePath();
-  ctx.fill();
-  ctx.strokeStyle = '#24140d';
-  ctx.lineWidth = 7;
+  ctx.strokeStyle = 'rgba(250, 204, 21, 0.78)';
+  ctx.lineWidth = 3;
   ctx.stroke();
-  // Glowing warm doorway & windows
-  ctx.fillStyle = '#2e1a12';
-  ctx.fillRect(106, 172, 44, 66);
-  ctx.fillStyle = '#fde68a';
-  ctx.fillRect(52, 166, 30, 30);
-  ctx.fillRect(174, 166, 30, 30);
-  ctx.fillRect(112, 74, 32, 26);
-  // Hanging signboard badge
-  ctx.fillStyle = 'rgba(18, 14, 36, 0.9)';
-  ctx.fillRect(46, 20, 164, 34);
-  ctx.strokeStyle = '#facc15';
-  ctx.lineWidth = 2;
-  ctx.strokeRect(46, 20, 164, 34);
-  ctx.font = 'bold 18px sans-serif';
-  ctx.fillStyle = '#fef08a';
+  ctx.font = 'bold 24px sans-serif';
+  ctx.fillStyle = '#FEF08A';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(`${icon} ${label.split(/[（(]/)[0].trim()}`, 128, 37);
-
+  ctx.fillText(`${icon} ${cleanLabel}`, 160, 33);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
 
-function makePixelTreeTexture(foliageA: string, foliageB: string): THREE.CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = 160;
-  c.height = 192;
-  const ctx = c.getContext('2d')!;
-  // Trunk
-  ctx.fillStyle = '#5c3a21';
-  ctx.fillRect(68, 110, 24, 72);
-  ctx.fillStyle = '#3f2614';
-  ctx.fillRect(82, 112, 10, 70);
-  // Layered autumn/emerald pixel canopy blobs
-  const blobs: Array<[number, number, number, string]> = [
-    [80, 62, 50, foliageA],
-    [48, 86, 36, foliageB],
-    [112, 86, 36, foliageA],
-    [80, 96, 40, foliageB],
-    [66, 48, 28, '#fef08a44'],
-  ];
-  for (const [bx, by, br, col] of blobs) {
-    ctx.fillStyle = col;
-    ctx.beginPath();
-    ctx.arc(bx, by, br, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-function makeNpcTexture(robeColor: string, hairColor: string, hasSpeechBubble = true): THREE.CanvasTexture {
+function makeSpeechBubbleTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 96;
-  c.height = 128;
+  c.height = 64;
   const ctx = c.getContext('2d')!;
-  if (hasSpeechBubble) {
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.roundRect(26, 6, 44, 24, 8);
-    ctx.fill();
-    ctx.strokeStyle = '#334155';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    ctx.fillStyle = '#334155';
-    ctx.font = 'bold 14px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('···', 48, 23);
-  }
-  // Body
-  ctx.fillStyle = robeColor;
-  ctx.fillRect(32, 72, 32, 42);
-  // Head
-  ctx.fillStyle = '#fde2c4';
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.96)';
   ctx.beginPath();
-  ctx.arc(48, 56, 16, 0, Math.PI * 2);
+  ctx.roundRect(14, 8, 68, 38, 14);
   ctx.fill();
-  // Hair
-  ctx.fillStyle = hairColor;
-  ctx.beginPath();
-  ctx.arc(48, 51, 17, Math.PI, Math.PI * 2);
-  ctx.fill();
-  // Eyes
-  ctx.fillStyle = '#1e293b';
-  ctx.fillRect(41, 55, 3, 4);
-  ctx.fillRect(52, 55, 3, 4);
-
+  ctx.strokeStyle = '#334155';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  ctx.fillStyle = '#1E293B';
+  ctx.font = 'bold 22px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('···', 48, 27);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
@@ -499,91 +417,157 @@ export const TownHD2DScreen: React.FC<TownHD2DScreenProps> = ({
     water.receiveShadow = true;
     scene.add(water);
 
-    // 3. Town Buildings, Trees, NPCs & Auto-Loaded HD-2D Art Billboards
-    const billboardSprites: Array<{ sprite: THREE.Sprite; assetKey?: string }> = [];
-    const roofColors = ['#7c2d12', '#1e3a8a', '#9a3412', '#881337', '#065f46', '#4c1d95'];
+    // 3. ALL 16/16 HAND-PAINTED HD-2D RGBA ASSETS (ZERO geometric placeholder houses, blob trees, or blocky NPCs!)
+    const texLoader = new THREE.TextureLoader();
+    const loadHd2dTex = (file: string) => {
+      const tex = texLoader.load(`./assets/hd2d/${file}`);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    };
+    const addGroundShadow = (x: number, y: number, z: number, rx: number, rz = rx * 0.55) => {
+      const sh = new THREE.Mesh(
+        new THREE.CircleGeometry(1, 20),
+        new THREE.MeshBasicMaterial({ color: '#080614', transparent: true, opacity: 0.36 })
+      );
+      sh.rotation.x = -Math.PI / 2;
+      sh.scale.set(rx, rz, 1);
+      sh.position.set(x, y + 0.025, z);
+      scene.add(sh);
+    };
 
-    TOWN_HOTSPOTS.forEach((hs, idx) => {
+    const buildingFileByKind: Partial<Record<TownHotspot['kind'], { file: string; scale: number }>> = {
+      alchemy: { file: 'bld_alchemy_shop.png', scale: 4.2 },
+      guild: { file: 'bld_guild_hall.png', scale: 4.4 },
+      blacksmith: { file: 'bld_smithy.png', scale: 4.2 },
+      tavern: { file: 'bld_tavern.png', scale: 4.3 },
+      bank: { file: 'bld_bank.png', scale: 4.1 },
+      gate: { file: 'bld_home_cottage.png', scale: 4.0 },
+      market: { file: 'prop_market_stall.png', scale: 3.1 },
+      gathering: { file: 'prop_flower_bush.png', scale: 2.1 },
+    };
+
+    TOWN_HOTSPOTS.forEach((hs) => {
       const gy = getTownGroundY(hs.x, hs.z);
-      if (hs.kind !== 'fishing' && hs.kind !== 'gathering') {
-        const tex = makePixelBuildingTexture(
-          roofColors[idx % roofColors.length],
-          '#e8dcc8',
-          hs.icon,
-          hs.label[locale]
-        );
+      const bSpec = buildingFileByKind[hs.kind];
+      if (bSpec) {
+        const tex = loadHd2dTex(bSpec.file);
         const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true }));
-        sp.scale.set(3.6, 3.6, 1);
-        sp.position.set(hs.x, gy + 1.75, hs.z - 0.55);
+        sp.scale.set(bSpec.scale, bSpec.scale, 1);
+        sp.position.set(hs.x, gy + bSpec.scale * 0.46, hs.z - 0.5);
         scene.add(sp);
-        billboardSprites.push({ sprite: sp, assetKey: hs.assetKey });
+        addGroundShadow(hs.x, gy, hs.z - 0.45, bSpec.scale * 0.36);
       }
+
+      // Crisp floating non-truncated signboard above every landmark
+      const signTex = makeFloatingSignTexture(hs.icon, hs.label[locale]);
+      const signSp = new THREE.Sprite(new THREE.SpriteMaterial({ map: signTex, transparent: true }));
+      const signY = bSpec ? gy + bSpec.scale * 0.94 : gy + 1.45;
+      signSp.scale.set(2.55, 0.52, 1);
+      signSp.position.set(hs.x, signY, hs.z - 0.2);
+      scene.add(signSp);
+
       // Subtle glowing interaction beacon ring on the floor
       const ring = new THREE.Mesh(
         new THREE.RingGeometry(0.45, 0.62, 24),
         new THREE.MeshBasicMaterial({ color: hs.color, side: THREE.DoubleSide, transparent: true, opacity: 0.72 })
       );
       ring.rotation.x = -Math.PI / 2;
-      ring.position.set(hs.x, gy + 0.04, hs.z + 0.45);
+      ring.position.set(hs.x, gy + 0.04, hs.z + 0.55);
       scene.add(ring);
     });
 
-    // Autumn Maple & Emerald Oak Trees (Triangle Strategy × Wandering Sword foliage!)
-    const mapleTex = makePixelTreeTexture('#ea580c', '#f59e0b');
-    const oakTex = makePixelTreeTexture('#2e6f31', '#4d8b31');
-    const treePlacements: Array<[number, number, boolean]> = [
-      [-9.8, -4.0, true],
-      [9.6, -4.4, false],
-      [-2.2, 0.8, true],
-      [6.2, 1.8, true],
-      [-9.2, 2.2, false],
-      [8.8, 4.0, false],
-      [-6.8, 5.2, true],
+    // Hand-Painted Autumn Maple & Emerald Oak Trees (including iconic orange Autumn Maple right by the Lv.1 Fishpond Pier!)
+    const mapleTex = loadHd2dTex('prop_maple_tree.png');
+    const oakTex = loadHd2dTex('prop_oak_tree.png');
+    const treePlacements: Array<[number, number, boolean, number]> = [
+      [4.9, 4.6, true, 3.6], // Iconic Autumn Maple right beside the Riverside Fishing Pier!
+      [-2.3, 1.1, true, 3.4],
+      [-9.8, -4.0, true, 3.6],
+      [9.6, -4.4, false, 3.6],
+      [6.4, 2.0, true, 3.3],
+      [-9.2, 2.2, false, 3.4],
+      [8.8, 4.2, false, 3.5],
+      [-6.8, 5.2, true, 3.2],
     ];
-    for (const [tx, tz, isMaple] of treePlacements) {
+    for (const [tx, tz, isMaple, sc] of treePlacements) {
       const gy = getTownGroundY(tx, tz);
       const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: isMaple ? mapleTex : oakTex, transparent: true }));
-      sp.scale.set(2.8, 3.3, 1);
-      sp.position.set(tx, gy + 1.55, tz);
+      sp.scale.set(sc, sc, 1);
+      sp.position.set(tx, gy + sc * 0.46, tz);
       scene.add(sp);
-      billboardSprites.push({ sprite: sp, assetKey: isMaple ? 'prop_maple' : 'prop_oak' });
+      addGroundShadow(tx, gy, tz, sc * 0.3);
     }
 
-    // 4 Town NPCs with floating 💬 speech bubbles!
-    const npcConfigs: Array<[number, number, string, string, string]> = [
-      [-1.5, 2.1, '#7c3aed', '#e2e8f0', 'npc_guild'],
-      [-4.2, 3.6, '#d97706', '#fde047', 'npc_merchant'],
-      [3.8, 4.8, '#0284c7', '#1e293b', 'npc_fisher'],
-      [3.5, -3.4, '#b91c1c', '#f97316', 'npc_blacksmith'],
+    // Medieval Stone Well (Wandering Sword riverside landmark!)
+    {
+      const wellTex = loadHd2dTex('prop_well.png');
+      const wx = -1.6;
+      const wz = 3.8;
+      const wy = getTownGroundY(wx, wz);
+      const wellSp = new THREE.Sprite(new THREE.SpriteMaterial({ map: wellTex, transparent: true }));
+      wellSp.scale.set(2.1, 2.1, 1);
+      wellSp.position.set(wx, wy + 0.96, wz);
+      scene.add(wellSp);
+      addGroundShadow(wx, wy, wz, 0.72);
+    }
+
+    // 4 Warm Glowing Hand-Painted Street Lantern Posts (paired with warm amber point lights!)
+    {
+      const lanternTex = loadHd2dTex('prop_lantern_post.png');
+      for (const [lx, lz] of [
+        [-4.8, -3.5],
+        [4.8, -3.5],
+        [-3.0, 2.1],
+        [1.5, 4.9],
+      ]) {
+        const ly = getTownGroundY(lx, lz);
+        const lSp = new THREE.Sprite(new THREE.SpriteMaterial({ map: lanternTex, transparent: true }));
+        lSp.scale.set(1.75, 2.05, 1);
+        lSp.position.set(lx, ly + 0.98, lz);
+        scene.add(lSp);
+        addGroundShadow(lx, ly, lz, 0.35);
+      }
+    }
+
+    // Lush Hand-Painted Flower Bushes framing cliffside & riverbanks
+    {
+      const bushTex = loadHd2dTex('prop_flower_bush.png');
+      for (const [bx, bz] of [
+        [-2.0, -1.5],
+        [2.2, -1.5],
+        [-6.6, 3.8],
+        [0.4, 5.2],
+        [5.6, 5.1],
+      ]) {
+        const by = getTownGroundY(bx, bz);
+        const bSp = new THREE.Sprite(new THREE.SpriteMaterial({ map: bushTex, transparent: true }));
+        bSp.scale.set(1.65, 1.65, 1);
+        bSp.position.set(bx, by + 0.72, bz);
+        scene.add(bSp);
+        addGroundShadow(bx, by, bz, 0.55);
+      }
+    }
+
+    // 4 Hand-Painted HD-2D Town NPCs with crisp floating 💬 speech bubbles!
+    const bubbleTex = makeSpeechBubbleTexture();
+    const npcConfigs: Array<[number, number, string]> = [
+      [1.9, 2.0, 'npc_guild_master.png'],
+      [-3.7, 3.5, 'npc_merchant.png'],
+      [3.4, -3.4, 'npc_blacksmith.png'],
+      [3.4, 5.0, 'npc_tavern_keeper.png'],
     ];
-    for (const [nx, nz, robe, hair, key] of npcConfigs) {
+    for (const [nx, nz, file] of npcConfigs) {
       const gy = getTownGroundY(nx, nz);
-      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: makeNpcTexture(robe, hair, true), transparent: true }));
-      sp.scale.set(1.15, 1.55, 1);
-      sp.position.set(nx, gy + 0.78, nz);
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: loadHd2dTex(file), transparent: true }));
+      sp.scale.set(1.5, 1.5, 1);
+      sp.position.set(nx, gy + 0.72, nz);
       scene.add(sp);
-      billboardSprites.push({ sprite: sp, assetKey: key });
+      addGroundShadow(nx, gy, nz, 0.42);
+      const bub = new THREE.Sprite(new THREE.SpriteMaterial({ map: bubbleTex, transparent: true }));
+      bub.scale.set(0.68, 0.45, 1);
+      bub.position.set(nx, gy + 1.62, nz);
+      scene.add(bub);
     }
-
-    // Auto-detect Game Artist's public/assets/hd2d/hd2d_manifest.json (zero-friction hot-swap!)
-    fetch('./assets/hd2d/hd2d_manifest.json', { cache: 'no-cache' })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((manifest: Record<string, string> | null) => {
-        if (!manifest) return;
-        const loader = new THREE.TextureLoader();
-        for (const item of billboardSprites) {
-          if (item.assetKey && manifest[item.assetKey]) {
-            loader.load(`./assets/hd2d/${manifest[item.assetKey]}`, (tex) => {
-              tex.colorSpace = THREE.SRGBColorSpace;
-              item.sprite.material.map = tex;
-              item.sprite.material.needsUpdate = true;
-            });
-          }
-        }
-      })
-      .catch(() => {
-        // Fallback procedural pixel-art textures stay active cleanly!
-      });
 
     // 4. Hero 8-Direction Animated Sprite Billboard (hero_knight_8dir.png)
     const heroTex = new THREE.TextureLoader().load('./assets/sprites/dungeon/hero_knight_8dir.png');

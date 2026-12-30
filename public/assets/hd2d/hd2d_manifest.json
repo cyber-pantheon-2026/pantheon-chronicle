@@ -1,0 +1,127 @@
+{
+  "schemaVersion": "3.0",
+  "style": "HD-2D Billboard (Triangle Strategy x Wandering Sword)",
+  "basePath": "assets/hd2d/",
+  "npcs": {
+    "guild_master": {
+      "file": "npc_guild_master.png",
+      "w": 128,
+      "h": 128,
+      "anchorX": 64,
+      "anchorY": 120,
+      "role": "Adventurers' Guild Master"
+    },
+    "merchant": {
+      "file": "npc_merchant.png",
+      "w": 128,
+      "h": 128,
+      "anchorX": 64,
+      "anchorY": 120,
+      "role": "Traveling Merchant"
+    },
+    "blacksmith": {
+      "file": "npc_blacksmith.png",
+      "w": 128,
+      "h": 128,
+      "anchorX": 64,
+      "anchorY": 120,
+      "role": "Blacksmith"
+    },
+    "tavern_keeper": {
+      "file": "npc_tavern_keeper.png",
+      "w": 128,
+      "h": 128,
+      "anchorX": 64,
+      "anchorY": 120,
+      "role": "Tavern Keeper"
+    }
+  },
+  "buildings": {
+    "home_cottage": {
+      "file": "bld_home_cottage.png",
+      "w": 384,
+      "h": 384,
+      "anchorX": 192,
+      "anchorY": 368
+    },
+    "guild_hall": {
+      "file": "bld_guild_hall.png",
+      "w": 384,
+      "h": 384,
+      "anchorX": 192,
+      "anchorY": 368
+    },
+    "alchemy_shop": {
+      "file": "bld_alchemy_shop.png",
+      "w": 384,
+      "h": 384,
+      "anchorX": 192,
+      "anchorY": 368
+    },
+    "tavern": {
+      "file": "bld_tavern.png",
+      "w": 384,
+      "h": 384,
+      "anchorX": 192,
+      "anchorY": 368
+    },
+    "smithy": {
+      "file": "bld_smithy.png",
+      "w": 384,
+      "h": 384,
+      "anchorX": 192,
+      "anchorY": 368
+    },
+    "bank": {
+      "file": "bld_bank.png",
+      "w": 384,
+      "h": 384,
+      "anchorX": 192,
+      "anchorY": 368
+    }
+  },
+  "props": {
+    "maple_tree": {
+      "file": "prop_maple_tree.png",
+      "w": 256,
+      "h": 256,
+      "anchorX": 128,
+      "anchorY": 244
+    },
+    "oak_tree": {
+      "file": "prop_oak_tree.png",
+      "w": 256,
+      "h": 256,
+      "anchorX": 128,
+      "anchorY": 244
+    },
+    "well": {
+      "file": "prop_well.png",
+      "w": 224,
+      "h": 224,
+      "anchorX": 112,
+      "anchorY": 212
+    },
+    "market_stall": {
+      "file": "prop_market_stall.png",
+      "w": 256,
+      "h": 256,
+      "anchorX": 128,
+      "anchorY": 244
+    },
+    "lantern_post": {
+      "file": "prop_lantern_post.png",
+      "w": 192,
+      "h": 224,
+      "anchorX": 96,
+      "anchorY": 212
+    },
+    "flower_bush": {
+      "file": "prop_flower_bush.png",
+      "w": 192,
+      "h": 192,
+      "anchorX": 96,
+      "anchorY": 180
+    }
+  }
+}
