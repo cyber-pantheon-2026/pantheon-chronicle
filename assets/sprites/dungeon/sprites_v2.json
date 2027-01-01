@@ -1,0 +1,72 @@
+{
+  "schemaVersion": "2.0",
+  "directions": [
+    "S",
+    "SW",
+    "W",
+    "NW",
+    "N",
+    "NE",
+    "E",
+    "SE"
+  ],
+  "directionIndex": {
+    "S": 0,
+    "SW": 1,
+    "W": 2,
+    "NW": 3,
+    "N": 4,
+    "NE": 5,
+    "E": 6,
+    "SE": 7
+  },
+  "frames": [
+    "idle",
+    "move",
+    "attack",
+    "hit"
+  ],
+  "frameW": 128,
+  "frameH": 128,
+  "cols": 4,
+  "rows": 8,
+  "sheetW": 512,
+  "sheetH": 1024,
+  "footBaselineY": 120,
+  "hero": {
+    "knight": "sprites/dungeon/hero_knight_8dir.png"
+  },
+  "monsters": {
+    "wolf": "sprites/dungeon/monster_wolf_8dir.png",
+    "golem": "sprites/dungeon/monster_golem_8dir.png",
+    "slime": "sprites/dungeon/monster_slime_8dir.png",
+    "dragon": "sprites/dungeon/monster_dragon_8dir.png"
+  },
+  "props": {
+    "boss_gate": {
+      "file": "sprites/dungeon/boss_gate.png",
+      "w": 256,
+      "h": 256,
+      "anchorX": 128,
+      "anchorY": 248
+    },
+    "trap_chest": {
+      "file": "sprites/dungeon/prop_trap_chest.png",
+      "w": 256,
+      "h": 128,
+      "frameW": 128,
+      "frameH": 128,
+      "frames": [
+        "closed",
+        "mimic_attack"
+      ]
+    },
+    "dungeon_core": {
+      "file": "sprites/dungeon/prop_dungeon_core.png",
+      "w": 192,
+      "h": 192,
+      "anchorX": 96,
+      "anchorY": 184
+    }
+  }
+}

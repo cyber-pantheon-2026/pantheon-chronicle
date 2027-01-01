@@ -1,0 +1,77 @@
+{
+  "schemaVersion": "2.0",
+  "format": "rgba-4dir-4frame-walk",
+  "sheetWidth": 512,
+  "sheetHeight": 512,
+  "cols": 4,
+  "rows": 4,
+  "frameWidth": 128,
+  "frameHeight": 128,
+  "footBaselineY": 120,
+  "fps": 8,
+  "rowOrder": [
+    "down",
+    "left",
+    "right",
+    "up"
+  ],
+  "rowIndex": {
+    "down": 0,
+    "left": 1,
+    "right": 2,
+    "up": 3
+  },
+  "frames": [
+    "idle_contact",
+    "stride_left",
+    "passing_contact",
+    "stride_right"
+  ],
+  "sheets": {
+    "gemini": {
+      "file": "assets/sprites/gemini_walk_4dir.png",
+      "cols": 4,
+      "rows": 4,
+      "frameWidth": 128,
+      "frameHeight": 128,
+      "footBaselineY": 120,
+      "fps": 8
+    },
+    "npc_villager": {
+      "file": "assets/sprites/npc_villager_walk_4dir.png",
+      "cols": 4,
+      "rows": 4,
+      "frameWidth": 128,
+      "frameHeight": 128,
+      "footBaselineY": 120,
+      "fps": 8
+    },
+    "npc_merchant": {
+      "file": "assets/sprites/npc_merchant_walk_4dir.png",
+      "cols": 4,
+      "rows": 4,
+      "frameWidth": 128,
+      "frameHeight": 128,
+      "footBaselineY": 120,
+      "fps": 8
+    },
+    "npc_guard": {
+      "file": "assets/sprites/npc_guard_walk_4dir.png",
+      "cols": 4,
+      "rows": 4,
+      "frameWidth": 128,
+      "frameHeight": 128,
+      "footBaselineY": 120,
+      "fps": 8
+    },
+    "npc_alchemist": {
+      "file": "assets/sprites/npc_alchemist_walk_4dir.png",
+      "cols": 4,
+      "rows": 4,
+      "frameWidth": 128,
+      "frameHeight": 128,
+      "footBaselineY": 120,
+      "fps": 8
+    }
+  }
+}
