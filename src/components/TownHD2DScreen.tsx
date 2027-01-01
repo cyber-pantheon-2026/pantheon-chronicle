@@ -1,51 +1,85 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { ArrowLeft, Compass, History, MapPin, Play, Radar, ScrollText, Wind, X } from 'lucide-react';
-import type { AlchemyIngredientId, Locale, SaveState, ScreenMode } from '../types';
+import {
+  Compass,
+  FlaskConical,
+  Footprints,
+  Heart,
+  History,
+  Map as MapIcon,
+  MapPin,
+  Play,
+  Radar,
+  ScrollText,
+  Shield,
+  Sparkles,
+  Swords,
+  Wand2,
+  Wind,
+  X,
+  Zap,
+} from 'lucide-react';
+import type { AlchemyIngredientId, Locale, SaveState } from '../types';
 import type { Translations } from '../i18n';
 import type { JobMinigameKind } from '../engine/jobMinigames';
 import type { V2HubTab } from './ChronicleV2HubModal';
-import { MAIN_QUESTS } from '../data/quests';
-import { TOWNS } from '../data/gameData';
+import { MAIN_QUESTS, SIDE_QUESTS, type QuestDef } from '../data/quests';
 import {
-  getTownLayoutV31,
-  type HiddenLootSpot,
-  type TownHotspotV31,
-  type TownNpcDef,
-} from '../data/townLayoutsV31';
+  buildSceneObstacles,
+  WORLD_SCENES,
+  type HiddenLootDef,
+  type SceneHotspotDef,
+  type SceneHotspotKind,
+  type WanderingNpcDef,
+  type WorldSceneId,
+} from '../data/worldScenes';
+import { NavGrid, type GridPoint } from '../engine/navGrid';
 
 interface TownHD2DScreenProps {
   t: Translations;
   locale: Locale;
   save: SaveState;
+  sceneId: Exclude<WorldSceneId, 'home'>;
+  spawnOverride?: { x: number; z: number } | null;
+  paused?: boolean;
+  pinnedQuestIds: string[];
   toast: string | null;
   onReturnHome: () => void;
+  onSwitchScene: (nextScene: WorldSceneId, nextSpawn?: { x: number; z: number }) => void;
+  onRecordExitSpawn: (spawn: { x: number; z: number }) => void;
   onOpenQuests: () => void;
+  onOpenWorldMap: () => void;
+  onOpenDungeonPortal: () => void;
   onOpenAlchemy: () => void;
   onOpenV2Hub: (tab: V2HubTab) => void;
   onOpenJobMinigame: (kind: JobMinigameKind) => void;
   onCollectHiddenLoot: (gold: number, herb: AlchemyIngredientId | undefined, label: string) => void;
-  onNavigate: (screen: ScreenMode) => void;
+  onUseHotbarSkill: (skillSlot: 1 | 2 | 3 | 4 | 5) => void;
+  onVnOpenChange?: (open: boolean) => void;
 }
 
-function makeFloatingSignTexture(icon: string, label: string): THREE.CanvasTexture {
+const AVAILABLE_4DIR_SHEETS = new Set<string>(
+  typeof __WALK_4DIR_SHEETS__ !== 'undefined' ? __WALK_4DIR_SHEETS__ : []
+);
+
+function makeFloatingSignTexture(icon: string, label: string, accent = '#FACC15'): THREE.CanvasTexture {
   const cleanLabel = label.split(/[（(]/)[0].trim();
   const c = document.createElement('canvas');
-  c.width = 320;
+  c.width = 360;
   c.height = 64;
   const ctx = c.getContext('2d')!;
-  ctx.fillStyle = 'rgba(14, 11, 28, 0.88)';
+  ctx.fillStyle = 'rgba(14, 11, 28, 0.9)';
   ctx.beginPath();
-  ctx.roundRect(10, 8, 300, 48, 16);
+  ctx.roundRect(8, 8, 344, 48, 16);
   ctx.fill();
-  ctx.strokeStyle = 'rgba(250, 204, 21, 0.78)';
+  ctx.strokeStyle = accent;
   ctx.lineWidth = 3;
   ctx.stroke();
-  ctx.font = 'bold 24px sans-serif';
+  ctx.font = 'bold 23px sans-serif';
   ctx.fillStyle = '#FEF08A';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(`${icon} ${cleanLabel}`, 160, 33);
+  ctx.fillText(`${icon} ${cleanLabel}`, 180, 33);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
@@ -100,31 +134,142 @@ function makeTerrainTexture(c1: string, c2: string, accent: string, repX = 12, r
   return tex;
 }
 
+/**
+ * Custom Circular Occlusion Alpha-Fade Shader for Trees:
+ * When the player stands behind a tree (player.z < tree.z), smoothly fades the
+ * circular region around the player on the overlapping tree foliage to ~0.35 alpha!
+ */
+function createOcclusionTreeMaterial(
+  map: THREE.Texture,
+  playerWorldPosUniform: { value: THREE.Vector3 },
+  treeZ: number
+): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    uniforms: {
+      uMap: { value: map },
+      uPlayerPos: playerWorldPosUniform,
+      uTreeZ: { value: treeZ },
+      uFadeRadius: { value: 2.35 },
+    },
+    vertexShader: `
+      varying vec2 vUv;
+      varying vec3 vWorldPos;
+      void main() {
+        vUv = uv;
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vWorldPos = wp.xyz;
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: `
+      uniform sampler2D uMap;
+      uniform vec3 uPlayerPos;
+      uniform float uTreeZ;
+      uniform float uFadeRadius;
+      varying vec2 vUv;
+      varying vec3 vWorldPos;
+      void main() {
+        vec4 col = texture2D(uMap, vUv);
+        if (col.a < 0.05) discard;
+        // Fade a smooth circular region around the player whenever player is behind this tree
+        float behind = smoothstep(uTreeZ + 0.35, uTreeZ - 0.35, uPlayerPos.z);
+        float d = length(vWorldPos.xy - vec2(uPlayerPos.x, uPlayerPos.y + 0.35));
+        float circleMask = 1.0 - smoothstep(uFadeRadius * 0.48, uFadeRadius, d);
+        float fade = 1.0 - behind * circleMask * 0.65;
+        gl_FragColor = vec4(col.rgb, col.a * fade);
+      }
+    `,
+  });
+}
+
+/** Map velocity vector (vx, vz) to 4-directional row index: 0=Down, 1=Left, 2=Right, 3=Up */
+function velocityTo4DirRow(vx: number, vz: number): number {
+  if (Math.abs(vx) > Math.abs(vz)) {
+    return vx < 0 ? 1 : 2;
+  }
+  return vz < 0 ? 3 : 0;
+}
+
+const CLASS_META: Record<
+  SaveState['classId'],
+  { title: Record<Locale, string>; color: string; icon: 'wand' | 'sword' | 'zap' | 'sparkles' }
+> = {
+  unassigned: {
+    title: { 'zh-TW': '見習星旅人', en: 'Starlight Novice', ja: '見習い星旅人' },
+    color: '#FDE047',
+    icon: 'sparkles',
+  },
+  mage: {
+    title: { 'zh-TW': '星穹魔導士', en: 'Astral Mage', ja: '星穹魔導士' },
+    color: '#C084FC',
+    icon: 'wand',
+  },
+  swordsman: {
+    title: { 'zh-TW': '聖光騎士', en: 'Starlight Knight', ja: '聖光騎士' },
+    color: '#38BDF8',
+    icon: 'sword',
+  },
+  rogue: {
+    title: { 'zh-TW': '影步遊俠', en: 'Shadow Rogue', ja: '影歩の遊侠' },
+    color: '#4ADE80',
+    icon: 'zap',
+  },
+};
+
 export const TownHD2DScreen: React.FC<TownHD2DScreenProps> = ({
   t,
   locale,
   save,
+  sceneId,
+  spawnOverride,
+  paused = false,
+  pinnedQuestIds,
   toast,
   onReturnHome,
+  onSwitchScene,
+  onRecordExitSpawn,
   onOpenQuests,
+  onOpenWorldMap,
+  onOpenDungeonPortal,
   onOpenAlchemy,
   onOpenV2Hub,
   onOpenJobMinigame,
   onCollectHiddenLoot,
-  onNavigate,
+  onUseHotbarSkill,
+  onVnOpenChange,
 }) => {
-  const layout = useMemo(() => getTownLayoutV31(save.town), [save.town]);
+  const sceneDef = useMemo(() => WORLD_SCENES[sceneId], [sceneId]);
+  const navGrid = useMemo(() => {
+    const obs = buildSceneObstacles(sceneDef);
+    return new NavGrid({
+      worldW: sceneDef.worldW,
+      worldD: sceneDef.worldD,
+      minZ: sceneDef.minZ,
+      maxZ: sceneDef.maxZ,
+      getGroundY: sceneDef.getGroundY,
+      rectObstacles: obs.rectObstacles,
+      circleObstacles: obs.circleObstacles,
+    });
+  }, [sceneDef]);
+
+  const initialSpawn = spawnOverride ?? sceneDef.defaultSpawn;
   const mountRef = useRef<HTMLDivElement | null>(null);
-  const playerPosRef = useRef({ x: layout.spawn.x, z: layout.spawn.z });
-  const targetPosRef = useRef<{ x: number; z: number } | null>(null);
+  const playerPosRef = useRef({ x: initialSpawn.x, z: initialSpawn.z });
+  const astarPathRef = useRef<GridPoint[]>([]);
   const keysRef = useRef<Record<string, boolean>>({});
   const dpadRef = useRef({ dx: 0, dz: 0 });
-  const yawRef = useRef(0);
-  const radarPulseRef = useRef(0); // >0 while expanding Search Radar wave!
+  const radarPulseRef = useRef(0);
+  const speedBuffUntilRef = useRef(0);
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
 
-  const [dashActive, setDashActive] = useState(false);
-  const dashRef = useRef(false);
-  dashRef.current = dashActive;
+  // Walk / Run toggle (`Z` key)
+  const [runMode, setRunMode] = useState(true);
+  const runModeRef = useRef(true);
+  runModeRef.current = runMode;
 
   const [radarRevealedUntil, setRadarRevealedUntil] = useState(0);
   const radarRevealedRef = useRef(false);
@@ -134,51 +279,159 @@ export const TownHD2DScreen: React.FC<TownHD2DScreenProps> = ({
   const collectedLootRef = useRef<Set<string>>(new Set());
   collectedLootRef.current = new Set(collectedLootIds);
 
-  const [nearbyHotspot, setNearbyHotspot] = useState<TownHotspotV31 | null>(null);
-  const [nearbyNpc, setNearbyNpc] = useState<TownNpcDef | null>(null);
-  const [nearbyLoot, setNearbyLoot] = useState<HiddenLootSpot | null>(null);
-  const [minimapPos, setMinimapPos] = useState({ x: layout.spawn.x, z: layout.spawn.z });
+  const [nearbyHotspot, setNearbyHotspot] = useState<SceneHotspotDef | null>(null);
+  const [nearbyNpc, setNearbyNpc] = useState<WanderingNpcDef | null>(null);
+  const [nearbyLoot, setNearbyLoot] = useState<HiddenLootDef | null>(null);
+  const [minimapPos, setMinimapPos] = useState({ x: initialSpawn.x, z: initialSpawn.z });
+  const [npcMinimapPts, setNpcMinimapPts] = useState<Array<{ id: string; x: number; z: number }>>(() =>
+    sceneDef.npcs.map((n) => ({ id: n.id, x: n.x, z: n.z }))
+  );
+  const [behindTreeActive, setBehindTreeActive] = useState(false);
 
-  // Brown Dust 2 / VN Half-Body Portrait Dialogue State
-  const [activeVnNpc, setActiveVnNpc] = useState<TownNpcDef | null>(null);
+  // Bottom-Left Live Animated Video Portrait State
+  const [portraitClickPlaying, setPortraitClickPlaying] = useState(false);
+  const portraitVideoRef = useRef<HTMLVideoElement | null>(null);
+
+  // VN Dialogue State
+  const [activeVnNpc, setActiveVnNpc] = useState<WanderingNpcDef | null>(null);
   const [vnLineIdx, setVnLineIdx] = useState(0);
   const [vnAutoPlay, setVnAutoPlay] = useState(false);
   const [vnLogOpen, setVnLogOpen] = useState(false);
   const [vnHistory, setVnHistory] = useState<Array<{ speaker: string; text: string }>>([]);
 
-  // Reset spawn when town changes
   useEffect(() => {
-    playerPosRef.current = { x: layout.spawn.x, z: layout.spawn.z };
-    targetPosRef.current = null;
-    setMinimapPos({ x: layout.spawn.x, z: layout.spawn.z });
-  }, [layout]);
+    onVnOpenChange?.(Boolean(activeVnNpc));
+  }, [activeVnNpc, onVnOpenChange]);
 
-  const townDef = TOWNS.find((tw) => tw.id === save.town) || TOWNS[0];
-  const currentMainQuest = MAIN_QUESTS[save.mainQuestIndex] ?? null;
+  // Reset player spawn when switching scene or returning from a building
+  useEffect(() => {
+    const sp = spawnOverride ?? sceneDef.defaultSpawn;
+    playerPosRef.current = { x: sp.x, z: sp.z };
+    astarPathRef.current = [];
+    setMinimapPos({ x: sp.x, z: sp.z });
+    setActiveVnNpc(null);
+  }, [sceneDef, spawnOverride]);
+
+  // Reset video playback when portrait mood switches
+  useEffect(() => {
+    const v = portraitVideoRef.current;
+    if (!v) return;
+    v.playbackRate = 1.0;
+    v.currentTime = 0;
+    void v.play().catch(() => {});
+  }, [portraitClickPlaying]);
+
+  // Build up to 5 Pinned Quests for Upper-Right MapleStory Quest Tracker
+  const trackedQuests = useMemo(() => {
+    const allActive: QuestDef[] = [];
+    const curMain = MAIN_QUESTS[save.mainQuestIndex];
+    if (curMain) allActive.push(curMain);
+    for (const sq of SIDE_QUESTS) {
+      if (save.acceptedSideQuests.includes(sq.id) && !save.claimedSideQuests.includes(sq.id)) {
+        allActive.push(sq);
+      }
+    }
+    const pinned = allActive.filter((q) => pinnedQuestIds.includes(q.id));
+    const unpinned = allActive.filter((q) => !pinnedQuestIds.includes(q.id));
+    return [...pinned, ...unpinned].slice(0, 5);
+  }, [save.mainQuestIndex, save.acceptedSideQuests, save.claimedSideQuests, pinnedQuestIds]);
 
   const triggerHotspot = useMemo(
-    () => (kind: TownHotspotV31['kind']) => {
-      if (kind === 'home_door') onReturnHome();
-      else if (kind === 'alchemy') onOpenAlchemy();
-      else if (kind === 'guild') onOpenV2Hub('guild');
-      else if (kind === 'market') onOpenV2Hub('merchants');
-      else if (kind === 'bank') onOpenV2Hub('bank');
-      else if (kind === 'academy') onOpenV2Hub('academy');
-      else if (kind === 'caravan') onOpenV2Hub('caravan');
-      else if (kind === 'gate') onNavigate('outskirts');
-      else if (kind === 'fishing' || kind === 'blacksmith' || kind === 'tavern' || kind === 'gathering') {
-        onOpenJobMinigame(kind);
+    () => (hs: SceneHotspotDef) => {
+      onRecordExitSpawn(hs.exitSpawn);
+      if (hs.kind === 'home_door') {
+        onReturnHome();
+      } else if (hs.kind === 'portal_scene' && hs.targetScene) {
+        onSwitchScene(hs.targetScene, hs.targetSpawn);
+      } else if (hs.kind === 'dungeon_portal') {
+        onOpenDungeonPortal();
+      } else if (hs.kind === 'alchemy') {
+        onOpenAlchemy();
+      } else if (hs.kind === 'guild') {
+        onOpenV2Hub('guild');
+      } else if (hs.kind === 'market') {
+        onOpenV2Hub('merchants');
+      } else if (hs.kind === 'bank') {
+        onOpenV2Hub('bank');
+      } else if (hs.kind === 'academy') {
+        onOpenV2Hub('academy');
+      } else if (hs.kind === 'caravan') {
+        onOpenV2Hub('caravan');
+      } else if (
+        hs.kind === 'fishing' ||
+        hs.kind === 'blacksmith' ||
+        hs.kind === 'tavern' ||
+        hs.kind === 'gathering'
+      ) {
+        onOpenJobMinigame(hs.kind);
       }
     },
-    [onReturnHome, onOpenAlchemy, onOpenV2Hub, onNavigate, onOpenJobMinigame]
+    [
+      onRecordExitSpawn,
+      onReturnHome,
+      onSwitchScene,
+      onOpenDungeonPortal,
+      onOpenAlchemy,
+      onOpenV2Hub,
+      onOpenJobMinigame,
+    ]
   );
+
+  const triggerHotspotKind = (kind: SceneHotspotKind) => {
+    const match = sceneDef.hotspots.find((h) => h.kind === kind);
+    if (match) {
+      triggerHotspot(match);
+    } else if (kind === 'dungeon_portal') {
+      onOpenDungeonPortal();
+    } else if (kind === 'alchemy') {
+      onOpenAlchemy();
+    } else if (kind === 'guild') {
+      onOpenV2Hub('guild');
+    } else if (kind === 'market') {
+      onOpenV2Hub('merchants');
+    } else if (kind === 'bank') {
+      onOpenV2Hub('bank');
+    } else if (kind === 'academy') {
+      onOpenV2Hub('academy');
+    } else if (kind === 'fishing' || kind === 'blacksmith' || kind === 'tavern' || kind === 'gathering') {
+      onOpenJobMinigame(kind);
+    }
+  };
 
   const triggerSearchRadar = () => {
     radarPulseRef.current = 1.0;
     setRadarRevealedUntil(Date.now() + 15000);
   };
 
-  const openNpcVn = (npc: TownNpcDef) => {
+  const handleHotbarAction = (slot: 1 | 2 | 3 | 4 | 5) => {
+    if (slot === 1) {
+      triggerSearchRadar();
+      onUseHotbarSkill(1);
+    } else if (slot === 2) {
+      // Arcane Gather: collect nearest hidden loot within 5.5m or pulse radar
+      const p = playerPosRef.current;
+      const near = sceneDef.hiddenLoot.find(
+        (l) => !collectedLootRef.current.has(l.id) && Math.hypot(l.x - p.x, l.z - p.z) <= 5.5
+      );
+      if (near) {
+        setCollectedLootIds((prev) => [...prev, near.id]);
+        onCollectHiddenLoot(near.gold, near.herb, near.label[locale]);
+      } else {
+        triggerSearchRadar();
+        onUseHotbarSkill(2);
+      }
+    } else if (slot === 3) {
+      speedBuffUntilRef.current = Date.now() + 8000;
+      setRunMode(true);
+      onUseHotbarSkill(3);
+    } else if (slot === 4) {
+      onUseHotbarSkill(4);
+    } else if (slot === 5) {
+      onUseHotbarSkill(5);
+    }
+  };
+
+  const openNpcVn = (npc: WanderingNpcDef) => {
     setActiveVnNpc(npc);
     setVnLineIdx(0);
     setVnLogOpen(false);
@@ -188,7 +441,6 @@ export const TownHD2DScreen: React.FC<TownHD2DScreenProps> = ({
     ]);
   };
 
-  // Auto-Play VN timer
   useEffect(() => {
     if (!activeVnNpc || !vnAutoPlay) return;
     const lines = activeVnNpc.lines[locale];
@@ -196,12 +448,26 @@ export const TownHD2DScreen: React.FC<TownHD2DScreenProps> = ({
     const id = setTimeout(() => {
       const next = vnLineIdx + 1;
       setVnLineIdx(next);
-      setVnHistory((prev) => [...prev.slice(-14), { speaker: activeVnNpc.name[locale], text: lines[next] }]);
+      setVnHistory((prev) => [
+        ...prev.slice(-14),
+        { speaker: activeVnNpc.name[locale], text: lines[next] },
+      ]);
     }, 2600);
     return () => clearTimeout(id);
   }, [activeVnNpc, vnAutoPlay, vnLineIdx, locale]);
 
   const handleInteractPrimary = () => {
+    if (activeVnNpc) {
+      const lines = activeVnNpc.lines[locale];
+      if (vnLineIdx < lines.length - 1) {
+        const next = vnLineIdx + 1;
+        setVnLineIdx(next);
+        setVnHistory((prev) => [...prev.slice(-14), { speaker: activeVnNpc.name[locale], text: lines[next] }]);
+      } else {
+        setActiveVnNpc(null);
+      }
+      return;
+    }
     if (nearbyLoot && !collectedLootIds.includes(nearbyLoot.id)) {
       setCollectedLootIds((prev) => [...prev, nearbyLoot.id]);
       onCollectHiddenLoot(nearbyLoot.gold, nearbyLoot.herb, nearbyLoot.label[locale]);
@@ -213,19 +479,40 @@ export const TownHD2DScreen: React.FC<TownHD2DScreenProps> = ({
       return;
     }
     if (nearbyHotspot) {
-      triggerHotspot(nearbyHotspot.kind);
+      triggerHotspot(nearbyHotspot);
     }
   };
 
-  // Keyboard Controls (WASD / Shift Dash / F Search Radar / Q-E Orbit / E Interact)
+  // Keyboard Bindings: WASD move, F interact, Z Walk/Run toggle, 1-5 Skills, M World Map! (ZERO Q/E camera rotation!)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName?.toLowerCase();
+      if (tag === 'input' || tag === 'textarea') return;
+      if (pausedRef.current && !activeVnNpc) return;
       const k = e.key.toLowerCase();
       keysRef.current[k] = true;
-      if (k === 'f') {
-        triggerSearchRadar();
-      } else if (k === 'e' || k === 'enter') {
+
+      if (k === 'f' || k === 'enter') {
+        e.preventDefault();
         handleInteractPrimary();
+      } else if (k === 'z') {
+        e.preventDefault();
+        setRunMode((r) => !r);
+      } else if (k === '1') {
+        handleHotbarAction(1);
+      } else if (k === '2') {
+        handleHotbarAction(2);
+      } else if (k === '3') {
+        handleHotbarAction(3);
+      } else if (k === '4') {
+        handleHotbarAction(4);
+      } else if (k === '5') {
+        handleHotbarAction(5);
+      } else if (k === 'm') {
+        e.preventDefault();
+        onOpenWorldMap();
+      } else if (k === 'escape' && activeVnNpc) {
+        setActiveVnNpc(null);
       }
     };
     const onKeyUp = (e: KeyboardEvent) => {
@@ -239,16 +526,64 @@ export const TownHD2DScreen: React.FC<TownHD2DScreenProps> = ({
     };
   });
 
-  // Main Three.js 3x Large HD-2D Town Scene
+  // Expose debug helper on window for Playwright 5-Gate QA (tree occlusion, position, A* check)
+  useEffect(() => {
+    (window as unknown as Record<string, unknown>).__CHRONICLE_TOWN_DEBUG__ = {
+      getPlayerPos: () => ({ ...playerPosRef.current }),
+      setPlayerPos: (x: number, z: number) => {
+        playerPosRef.current = { x, z };
+        astarPathRef.current = [];
+        setMinimapPos({ x, z });
+      },
+      walkToTreeBehind: () => {
+        const tree = sceneDef.trees.find(([, tz]) => tz > -2 && tz < 9) ?? sceneDef.trees[0];
+        if (tree) {
+          playerPosRef.current = { x: tree[0], z: tree[1] - 1.05 };
+          astarPathRef.current = [];
+          setMinimapPos({ x: tree[0], z: tree[1] - 1.05 });
+          return { treeX: tree[0], treeZ: tree[1], px: tree[0], pz: tree[1] - 1.05 };
+        }
+        return null;
+      },
+      testCliffBlocked: () => {
+        // Test walking straight off upper terrace away from stairs (x=-8, z=-5.5 -> z=-4.5)
+        const res = navGrid.resolveStep(-8, -5.5, -8, -4.5);
+        return { blocked: Math.abs(res.z - -5.5) < 0.01, res };
+      },
+      testAstarAcrossTerraces: () => {
+        const path = navGrid.findPath(-11.5, -8.0, 4.2, 8.2);
+        const passesStairs = path.some((pt) => Math.abs(pt.x) <= 2.8 && pt.z > -6 && pt.z < 5.5);
+        return { waypoints: path.length, passesStairs };
+      },
+      isBehindTree: () => behindTreeActive,
+      getNpcPositions: () => npcMinimapPts,
+    };
+    return () => {
+      delete (window as unknown as Record<string, unknown>).__CHRONICLE_TOWN_DEBUG__;
+    };
+  }, [sceneDef, navGrid, behindTreeActive, npcMinimapPts]);
+
+  // Main Three.js Orthographic 2.5D Scene with Tree Occlusion Shader + Wandering NPCs + A*
   useEffect(() => {
     const el = mountRef.current;
     if (!el) return;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(layout.skyHex);
-    scene.fog = new THREE.FogExp2(layout.fogHex, 0.016);
+    scene.background = new THREE.Color(sceneDef.skyHex);
+    scene.fog = new THREE.FogExp2(sceneDef.fogHex, 0.011);
 
-    const camera = new THREE.PerspectiveCamera(36, el.clientWidth / Math.max(1, el.clientHeight), 0.1, 140);
+    // ── 1. ORTHOGRAPHIC CAMERA (Crisp 2.5D RPG projection, auto-adjusting frustum, ZERO rotation!) ──
+    const frustumHeight = 13.5;
+    const aspect = el.clientWidth / Math.max(1, el.clientHeight);
+    const camera = new THREE.OrthographicCamera(
+      (-frustumHeight * aspect) / 2,
+      (frustumHeight * aspect) / 2,
+      frustumHeight / 2,
+      -frustumHeight / 2,
+      0.1,
+      160
+    );
+
     const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     renderer.setSize(el.clientWidth, el.clientHeight);
@@ -257,22 +592,21 @@ export const TownHD2DScreen: React.FC<TownHD2DScreenProps> = ({
     el.innerHTML = '';
     el.appendChild(renderer.domElement);
 
-    // Dynamic 09:00 AM -> 18:00 PM Daylight Atmosphere!
-    const dayProg = Math.max(0, Math.min(1, (save.currentMinute - 540) / 540)); // 0=morning, 0.5=noon, 1=sunset
-    const sunColor =
-      dayProg < 0.35 ? '#ffe3b3' : dayProg < 0.72 ? '#fff8e6' : '#ff9a5a';
+    // Dynamic Daylight Lighting
+    const dayProg = Math.max(0, Math.min(1, (save.currentMinute - 540) / 540));
+    const sunColor = dayProg < 0.35 ? '#ffe3b3' : dayProg < 0.72 ? '#fff8e6' : '#ff9a5a';
     const hemiSky = dayProg > 0.72 ? '#fca5a5' : '#dbeafe';
 
-    scene.add(new THREE.HemisphereLight(hemiSky, '#3b2e26', 1.1));
+    scene.add(new THREE.HemisphereLight(hemiSky, '#3b2e26', 1.15));
     const sun = new THREE.DirectionalLight(sunColor, 1.75);
-    sun.position.set(16 - dayProg * 14, 24 - dayProg * 6, 14);
+    sun.position.set(16 - dayProg * 14, 26 - dayProg * 6, 14);
     sun.castShadow = true;
     sun.shadow.mapSize.set(1024, 1024);
     scene.add(sun);
 
-    // Multi-Tiered 3x Large Terrain
-    const groundTex = makeTerrainTexture(layout.groundColors[0], layout.groundColors[1], layout.groundColors[2], 14, 10);
-    const roadTex = makeTerrainTexture(layout.roadColors[0], layout.roadColors[1], layout.roadColors[2], 10, 3);
+    // Multi-Tiered Terrain Meshes
+    const groundTex = makeTerrainTexture(sceneDef.groundColors[0], sceneDef.groundColors[1], sceneDef.groundColors[2], 14, 10);
+    const roadTex = makeTerrainTexture(sceneDef.roadColors[0], sceneDef.roadColors[1], sceneDef.roadColors[2], 10, 3);
     const stoneTex = makeTerrainTexture('#6b7280', '#525866', '#9ca3af', 6, 2);
     const cliffTex = makeTerrainTexture('#594433', '#423124', '#6e5744', 14, 1.5);
 
@@ -286,93 +620,79 @@ export const TownHD2DScreen: React.FC<TownHD2DScreenProps> = ({
       new THREE.MeshStandardMaterial({ map: cliffTex, roughness: 0.92 }),
     ];
 
-    // Upper Hilltop Terrace (z = -15..-5)
-    const upperH = layout.archetype === 'harbor' ? 1.4 : layout.archetype === 'imperial' ? 2.0 : 2.2;
-    const upperMesh = new THREE.Mesh(new THREE.BoxGeometry(layout.worldW, upperH, 10.2), tierMats);
-    upperMesh.position.set(0, upperH / 2, -10.0);
-    upperMesh.receiveShadow = true;
-    scene.add(upperMesh);
-    clickableMeshes.push(upperMesh);
-
-    // Mid Terrace (Forest only) or Grand Imperial Plaza
-    if (layout.archetype === 'forest') {
-      const midMesh = new THREE.Mesh(new THREE.BoxGeometry(layout.worldW, 1.1, 8.6), tierMats);
-      midMesh.position.set(0, 0.55, -0.7);
-      midMesh.receiveShadow = true;
-      scene.add(midMesh);
-      clickableMeshes.push(midMesh);
+    for (const tr of sceneDef.terraces) {
+      const depth = tr.zMax - tr.zMin;
+      const boxH = Math.max(0.8, tr.y + 0.8);
+      // Extend visual ground apron +24m wide so Orthographic camera near map edges never shows dark void
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(sceneDef.worldW + 24, boxH, depth), tierMats);
+      mesh.position.set(0, tr.y - boxH / 2, (tr.zMin + tr.zMax) / 2);
+      mesh.receiveShadow = true;
+      scene.add(mesh);
+      clickableMeshes.push(mesh);
     }
 
-    // Lower Meadow / Imperial Lower / Harbor Boardwalk
-    const lowerMesh = new THREE.Mesh(new THREE.BoxGeometry(layout.worldW, 0.8, 16.0), tierMats);
-    lowerMesh.position.set(0, -0.4, 4.5);
-    lowerMesh.receiveShadow = true;
-    scene.add(lowerMesh);
-    clickableMeshes.push(lowerMesh);
-
-    // Stone Staircases connecting terraces
-    const buildStairs = (zStart: number, yTop: number, yBot: number, steps: number) => {
-      for (let s = 0; s < steps; s++) {
-        const st = new THREE.Mesh(
-          new THREE.BoxGeometry(4.6, 0.28, 0.45),
-          new THREE.MeshStandardMaterial({ map: stoneTex, roughness: 0.85 })
+    // Designated Stone Staircases (the ONLY way to climb/descend elevation!)
+    for (const st of sceneDef.stairs) {
+      const dz = (st.zEnd - st.zStart) / st.steps;
+      for (let s = 0; s < st.steps; s++) {
+        const frac = s / Math.max(1, st.steps - 1);
+        const yPos = st.yStart + (st.yEnd - st.yStart) * frac;
+        const stepMesh = new THREE.Mesh(
+          new THREE.BoxGeometry(st.width, 0.32, Math.abs(dz) + 0.14),
+          new THREE.MeshStandardMaterial({ map: stoneTex, roughness: 0.84 })
         );
-        const frac = s / steps;
-        st.position.set(0, yTop - frac * (yTop - yBot) - 0.14, zStart + s * 0.42);
-        st.receiveShadow = true;
-        scene.add(st);
-        clickableMeshes.push(st);
+        stepMesh.position.set(st.x, yPos - 0.14, st.zStart + (s + 0.5) * dz);
+        stepMesh.receiveShadow = true;
+        scene.add(stepMesh);
+        clickableMeshes.push(stepMesh);
       }
-    };
-    if (layout.archetype === 'forest') {
-      buildStairs(-5.0, 2.2, 1.1, 5);
-      buildStairs(3.5, 1.1, 0.0, 5);
-    } else if (layout.archetype === 'imperial') {
-      buildStairs(-5.0, 2.0, 0.0, 7);
-    } else {
-      buildStairs(-5.0, 1.4, 0.0, 5);
     }
 
-    // Main Boulevard Roads
+    // Boulevard Roads
     const roadUpper = new THREE.Mesh(
-      new THREE.PlaneGeometry(34, 2.8),
+      new THREE.PlaneGeometry(36, 2.8),
       new THREE.MeshStandardMaterial({ map: roadTex, roughness: 0.9 })
     );
     roadUpper.rotation.x = -Math.PI / 2;
-    roadUpper.position.set(0, upperH + 0.02, -7.8);
+    const yUpperRoad = sceneDef.getGroundY(0, -7.8);
+    roadUpper.position.set(0, yUpperRoad + 0.02, -7.8);
     scene.add(roadUpper);
 
     const roadMid = new THREE.Mesh(
-      new THREE.PlaneGeometry(34, 2.8),
+      new THREE.PlaneGeometry(36, 2.8),
       new THREE.MeshStandardMaterial({ map: roadTex, roughness: 0.9 })
     );
     roadMid.rotation.x = -Math.PI / 2;
-    roadMid.position.set(0, layout.archetype === 'forest' ? 1.12 : 0.02, 1.4);
+    const yMidRoad = sceneDef.getGroundY(0, 1.4);
+    roadMid.position.set(0, yMidRoad + 0.02, 1.4);
     scene.add(roadMid);
 
-    // Riverside Fishing Pier + Sparkling River / Ocean Water
-    const pier = new THREE.Mesh(
-      new THREE.BoxGeometry(3.8, 0.3, 2.8),
-      new THREE.MeshStandardMaterial({ map: stoneTex, roughness: 0.85 })
-    );
-    pier.position.set(4.2, 0.06, layout.waterZ - 2.6);
-    scene.add(pier);
-    clickableMeshes.push(pier);
+    // Optional Water & Pier
+    let waterMat: THREE.MeshStandardMaterial | null = null;
+    if (sceneDef.hasWater) {
+      if (sceneDef.id === 'starlight_town') {
+        const pier = new THREE.Mesh(
+          new THREE.BoxGeometry(3.8, 0.3, 2.8),
+          new THREE.MeshStandardMaterial({ map: stoneTex, roughness: 0.85 })
+        );
+        pier.position.set(4.2, 0.06, sceneDef.waterZ - 2.6);
+        scene.add(pier);
+        clickableMeshes.push(pier);
+      }
+      waterMat = new THREE.MeshStandardMaterial({
+        color: sceneDef.waterHex,
+        emissive: '#0c3b46',
+        roughness: 0.16,
+        metalness: 0.55,
+        transparent: true,
+        opacity: 0.92,
+      });
+      const water = new THREE.Mesh(new THREE.PlaneGeometry(sceneDef.worldW + 28, 16), waterMat);
+      water.rotation.x = -Math.PI / 2;
+      water.position.set(0, -0.25, sceneDef.waterZ + 4.0);
+      scene.add(water);
+    }
 
-    const waterMat = new THREE.MeshStandardMaterial({
-      color: layout.waterHex,
-      emissive: '#0c3b46',
-      roughness: 0.16,
-      metalness: 0.55,
-      transparent: true,
-      opacity: 0.92,
-    });
-    const water = new THREE.Mesh(new THREE.PlaneGeometry(60, 14), waterMat);
-    water.rotation.x = -Math.PI / 2;
-    water.position.set(0, -0.25, layout.waterZ + 4.0);
-    scene.add(water);
-
-    // Hand-Painted HD-2D RGBA Assets (ZERO geometric placeholders!)
     const texLoader = new THREE.TextureLoader();
     const loadHd2dTex = (file: string) => {
       const tex = texLoader.load(`./assets/hd2d/${file}`);
@@ -390,8 +710,10 @@ export const TownHD2DScreen: React.FC<TownHD2DScreenProps> = ({
       scene.add(sh);
     };
 
-    for (const hs of layout.hotspots) {
-      const gy = layout.getGroundY(hs.x, hs.z);
+    // Hotspots, Buildings & Glowing Portals
+    const portalRings: THREE.Mesh[] = [];
+    for (const hs of sceneDef.hotspots) {
+      const gy = sceneDef.getGroundY(hs.x, hs.z);
       if (hs.buildingFile && hs.buildingScale) {
         const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: loadHd2dTex(hs.buildingFile), transparent: true }));
         sp.scale.set(hs.buildingScale, hs.buildingScale, 1);
@@ -400,36 +722,42 @@ export const TownHD2DScreen: React.FC<TownHD2DScreenProps> = ({
         addShadow(hs.x, gy, hs.z - 0.45, hs.buildingScale * 0.35);
       }
       const signSp = new THREE.Sprite(
-        new THREE.SpriteMaterial({ map: makeFloatingSignTexture(hs.icon, hs.label[locale]), transparent: true })
+        new THREE.SpriteMaterial({ map: makeFloatingSignTexture(hs.icon, hs.label[locale], hs.color), transparent: true })
       );
-      signSp.scale.set(2.8, 0.56, 1);
-      signSp.position.set(hs.x, gy + (hs.buildingScale ? hs.buildingScale * 0.96 : 1.5), hs.z - 0.2);
+      signSp.scale.set(3.2, 0.58, 1);
+      signSp.position.set(hs.x, gy + (hs.buildingScale ? hs.buildingScale * 0.96 : 1.7), hs.z - 0.2);
       scene.add(signSp);
 
+      const isPortal = hs.kind === 'portal_scene' || hs.kind === 'dungeon_portal';
       const ring = new THREE.Mesh(
-        new THREE.RingGeometry(0.45, 0.62, 24),
-        new THREE.MeshBasicMaterial({ color: hs.color, side: THREE.DoubleSide, transparent: true, opacity: 0.72 })
+        new THREE.RingGeometry(isPortal ? 0.65 : 0.45, isPortal ? 1.05 : 0.62, 28),
+        new THREE.MeshBasicMaterial({ color: hs.color, side: THREE.DoubleSide, transparent: true, opacity: isPortal ? 0.88 : 0.7 })
       );
       ring.rotation.x = -Math.PI / 2;
-      ring.position.set(hs.x, gy + 0.04, hs.z + 0.55);
+      ring.position.set(hs.x, gy + 0.05, hs.z + 0.45);
       scene.add(ring);
+      if (isPortal) portalRings.push(ring);
     }
 
-    // Trees, Wells, Lanterns (with warm point lights!), Bushes, NPCs
+    // Shared Player World Position Uniform for Tree Circular Occlusion Alpha Fade!
+    const uPlayerPos = { value: new THREE.Vector3(playerPosRef.current.x, 1, playerPosRef.current.z) };
     const mapleTex = loadHd2dTex('prop_maple_tree.png');
     const oakTex = loadHd2dTex('prop_oak_tree.png');
-    for (const [tx, tz, kind, sc] of layout.trees) {
-      const gy = layout.getGroundY(tx, tz);
-      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: kind === 'maple' ? mapleTex : oakTex, transparent: true }));
-      sp.scale.set(sc, sc, 1);
-      sp.position.set(tx, gy + sc * 0.46, tz);
-      scene.add(sp);
+    for (const [tx, tz, kind, sc] of sceneDef.trees) {
+      const gy = sceneDef.getGroundY(tx, tz);
+      const treeMat = createOcclusionTreeMaterial(kind === 'maple' ? mapleTex : oakTex, uPlayerPos, tz);
+      const treePlane = new THREE.Mesh(new THREE.PlaneGeometry(sc, sc), treeMat);
+      treePlane.position.set(tx, gy + sc * 0.46, tz);
+      // Tilt slightly toward the fixed Orthographic camera for crisp 2.5D billboard look
+      treePlane.rotation.x = -0.35;
+      treePlane.renderOrder = 10;
+      scene.add(treePlane);
       addShadow(tx, gy, tz, sc * 0.3);
     }
 
     const wellTex = loadHd2dTex('prop_well.png');
-    for (const [wx, wz] of layout.wells) {
-      const wy = layout.getGroundY(wx, wz);
+    for (const [wx, wz] of sceneDef.wells) {
+      const wy = sceneDef.getGroundY(wx, wz);
       const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: wellTex, transparent: true }));
       sp.scale.set(2.2, 2.2, 1);
       sp.position.set(wx, wy + 1.0, wz);
@@ -438,21 +766,21 @@ export const TownHD2DScreen: React.FC<TownHD2DScreenProps> = ({
     }
 
     const lanternTex = loadHd2dTex('prop_lantern_post.png');
-    for (const [lx, lz] of layout.lanterns) {
-      const ly = layout.getGroundY(lx, lz);
+    for (const [lx, lz] of sceneDef.lanterns) {
+      const ly = sceneDef.getGroundY(lx, lz);
       const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: lanternTex, transparent: true }));
       sp.scale.set(1.75, 2.05, 1);
       sp.position.set(lx, ly + 0.98, lz);
       scene.add(sp);
       addShadow(lx, ly, lz, 0.35);
-      const pt = new THREE.PointLight('#ffbe55', 2.2, 10);
+      const pt = new THREE.PointLight('#ffbe55', 2.0, 10);
       pt.position.set(lx, ly + 1.9, lz);
       scene.add(pt);
     }
 
     const bushTex = loadHd2dTex('prop_flower_bush.png');
-    for (const [bx, bz] of layout.bushes) {
-      const by = layout.getGroundY(bx, bz);
+    for (const [bx, bz] of sceneDef.bushes) {
+      const by = sceneDef.getGroundY(bx, bz);
       const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: bushTex, transparent: true }));
       sp.scale.set(1.7, 1.7, 1);
       sp.position.set(bx, by + 0.75, bz);
@@ -460,21 +788,71 @@ export const TownHD2DScreen: React.FC<TownHD2DScreenProps> = ({
       addShadow(bx, by, bz, 0.55);
     }
 
+    // ── WANDERING ANIMATED NPCs (A* Patrol + Pause + Face Player on F!) ──
     const bubbleTex = makeSpeechBubbleTexture();
-    for (const npc of layout.npcs) {
-      const gy = layout.getGroundY(npc.x, npc.z);
-      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: loadHd2dTex(npc.file), transparent: true }));
-      sp.scale.set(1.55, 1.55, 1);
-      sp.position.set(npc.x, gy + 0.75, npc.z);
-      scene.add(sp);
-      addShadow(npc.x, gy, npc.z, 0.44);
-      const bub = new THREE.Sprite(new THREE.SpriteMaterial({ map: bubbleTex, transparent: true }));
-      bub.scale.set(0.66, 0.44, 1);
-      bub.position.set(npc.x, gy + 1.68, npc.z);
-      scene.add(bub);
+    interface NpcRuntime {
+      def: WanderingNpcDef;
+      x: number;
+      z: number;
+      path: GridPoint[];
+      pauseUntil: number;
+      walkPhase: number;
+      dirRow: number;
+      is4Dir: boolean;
+      tex: THREE.Texture;
+      sprite: THREE.Sprite;
+      shadow: THREE.Mesh;
+      bubble: THREE.Sprite;
     }
 
-    // Hidden Treasure / Sparkling Starlight Beacons (revealed brightly by [F] Starlight Search Radar!)
+    const npcRuntimes: NpcRuntime[] = sceneDef.npcs.map((npc, idx) => {
+      const has4Dir = Boolean(npc.walkSheet && AVAILABLE_4DIR_SHEETS.has(npc.walkSheet));
+      const tex = has4Dir
+        ? texLoader.load(`./assets/sprites/${npc.walkSheet}`)
+        : loadHd2dTex(npc.fallbackFile);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      if (has4Dir) {
+        tex.magFilter = THREE.NearestFilter;
+        tex.minFilter = THREE.NearestFilter;
+        tex.repeat.set(0.25, 0.25);
+        tex.offset.set(0, 0.75);
+      }
+      const gy = sceneDef.getGroundY(npc.x, npc.z);
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true }));
+      sp.scale.set(1.6, 1.6, 1);
+      sp.position.set(npc.x, gy + 0.78, npc.z);
+      scene.add(sp);
+
+      const sh = new THREE.Mesh(
+        new THREE.CircleGeometry(0.42, 18),
+        new THREE.MeshBasicMaterial({ color: '#080614', transparent: true, opacity: 0.38 })
+      );
+      sh.rotation.x = -Math.PI / 2;
+      sh.position.set(npc.x, gy + 0.03, npc.z);
+      scene.add(sh);
+
+      const bub = new THREE.Sprite(new THREE.SpriteMaterial({ map: bubbleTex, transparent: true }));
+      bub.scale.set(0.62, 0.42, 1);
+      bub.position.set(npc.x, gy + 1.72, npc.z);
+      scene.add(bub);
+
+      return {
+        def: npc,
+        x: npc.x,
+        z: npc.z,
+        path: [],
+        pauseUntil: performance.now() + 800 + idx * 700,
+        walkPhase: 0,
+        dirRow: 0,
+        is4Dir: has4Dir,
+        tex,
+        sprite: sp,
+        shadow: sh,
+        bubble: bub,
+      };
+    });
+
+    // Hidden Treasure Beacons
     const sparkC = document.createElement('canvas');
     sparkC.width = 128;
     sparkC.height = 128;
@@ -497,19 +875,18 @@ export const TownHD2DScreen: React.FC<TownHD2DScreenProps> = ({
     const sparkTex = new THREE.CanvasTexture(sparkC);
     sparkTex.colorSpace = THREE.SRGBColorSpace;
 
-    const lootBeacons: Array<{ id: string; baseY: number; sprite: THREE.Sprite }> = [];
-    for (const lt of layout.hiddenLoot) {
-      const ly = layout.getGroundY(lt.x, lt.z);
+    const lootBeacons = sceneDef.hiddenLoot.map((lt) => {
+      const ly = sceneDef.getGroundY(lt.x, lt.z);
       const sp = new THREE.Sprite(
-        new THREE.SpriteMaterial({ map: sparkTex, transparent: true, opacity: 0.25, depthWrite: false })
+        new THREE.SpriteMaterial({ map: sparkTex, transparent: true, opacity: 0.28, depthWrite: false })
       );
       sp.position.set(lt.x, ly + 0.72, lt.z);
       sp.scale.set(0.95, 0.95, 1);
       scene.add(sp);
-      lootBeacons.push({ id: lt.id, baseY: ly + 0.72, sprite: sp });
-    }
+      return { id: lt.id, baseY: ly + 0.72, sprite: sp };
+    });
 
-    // Expanding 3D Starlight Search Radar Ring!
+    // Expanding 3D Starlight Radar Ring ([1] Skill!)
     const radarRingMat = new THREE.MeshBasicMaterial({
       color: '#C084FC',
       side: THREE.DoubleSide,
@@ -520,15 +897,32 @@ export const TownHD2DScreen: React.FC<TownHD2DScreenProps> = ({
     radarRing.rotation.x = -Math.PI / 2;
     scene.add(radarRing);
 
-    // REAL CHOSEN CYBER PANTHEON CHARACTER 8-DIR SPRITE (Gemini / Claude / ChatGPT / DeepSeek)!
-    const heroTex = texLoader.load(`./assets/sprites/apostles/${save.apostle}_8dir.png`);
+    // Click-to-Move A* Path Marker
+    const goalRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.28, 0.42, 20),
+      new THREE.MeshBasicMaterial({ color: '#38BDF8', side: THREE.DoubleSide, transparent: true, opacity: 0 })
+    );
+    goalRing.rotation.x = -Math.PI / 2;
+    scene.add(goalRing);
+
+    // ── PROTAGONIST SPRITE (Uses Game Artist 4-Dir Walk Sheet if available, else 8-Dir Apostle Sheet!) ──
+    const candidate4Dir = `${save.apostle}_walk_4dir.png`;
+    const heroUses4Dir = AVAILABLE_4DIR_SHEETS.has(candidate4Dir);
+    const heroTex = texLoader.load(
+      heroUses4Dir ? `./assets/sprites/${candidate4Dir}` : `./assets/sprites/apostles/${save.apostle}_8dir.png`
+    );
     heroTex.colorSpace = THREE.SRGBColorSpace;
     heroTex.magFilter = THREE.NearestFilter;
     heroTex.minFilter = THREE.NearestFilter;
-    heroTex.repeat.set(0.25, 0.125);
-    heroTex.offset.set(0, 0.875);
+    if (heroUses4Dir) {
+      heroTex.repeat.set(0.25, 0.25);
+      heroTex.offset.set(0, 0.75);
+    } else {
+      heroTex.repeat.set(0.25, 0.125);
+      heroTex.offset.set(0, 0.875);
+    }
     const heroSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: heroTex, transparent: true }));
-    heroSprite.scale.set(1.65, 1.65, 1);
+    heroSprite.scale.set(1.75, 1.75, 1);
     scene.add(heroSprite);
 
     const heroShadow = new THREE.Mesh(
@@ -538,101 +932,210 @@ export const TownHD2DScreen: React.FC<TownHD2DScreenProps> = ({
     heroShadow.rotation.x = -Math.PI / 2;
     scene.add(heroShadow);
 
-    // Drifting Autumn Leaves / Golden Stardust Particles
-    const moteCount = 140;
+    // Atmospheric Motes
+    const moteCount = 120;
     const motePos = new Float32Array(moteCount * 3);
     for (let i = 0; i < moteCount; i++) {
-      motePos[i * 3] = (Math.random() - 0.5) * layout.worldW;
+      motePos[i * 3] = (Math.random() - 0.5) * sceneDef.worldW;
       motePos[i * 3 + 1] = 0.6 + Math.random() * 5.2;
-      motePos[i * 3 + 2] = (Math.random() - 0.5) * layout.worldD;
+      motePos[i * 3 + 2] = (Math.random() - 0.5) * sceneDef.worldD;
     }
     const moteGeo = new THREE.BufferGeometry();
     moteGeo.setAttribute('position', new THREE.BufferAttribute(motePos, 3));
     const motes = new THREE.Points(
       moteGeo,
-      new THREE.PointsMaterial({ color: layout.particleHex, size: 0.16, transparent: true, opacity: 0.82 })
+      new THREE.PointsMaterial({ color: sceneDef.particleHex, size: 0.16, transparent: true, opacity: 0.82 })
     );
     scene.add(motes);
 
-    // Click-to-Walk Raycaster
+    // Click-to-Move A* Raycaster (strictly respects elevation cliffs & stairs!)
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
     const onPointerDown = (e: PointerEvent) => {
+      if (pausedRef.current) return;
       const rect = renderer.domElement.getBoundingClientRect();
       pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
       pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
       raycaster.setFromCamera(pointer, camera);
       const hits = raycaster.intersectObjects(clickableMeshes, false);
       if (hits.length > 0) {
-        targetPosRef.current = {
-          x: Math.max(-layout.worldW / 2 + 2, Math.min(layout.worldW / 2 - 2, hits[0].point.x)),
-          z: Math.max(-12.5, Math.min(layout.waterZ - 2.2, hits[0].point.z)),
-        };
+        const pt = hits[0].point;
+        const path = navGrid.findPath(playerPosRef.current.x, playerPosRef.current.z, pt.x, pt.z);
+        astarPathRef.current = path;
       }
     };
     renderer.domElement.addEventListener('pointerdown', onPointerDown);
 
     const onResize = () => {
       if (!el) return;
-      camera.aspect = el.clientWidth / Math.max(1, el.clientHeight);
+      const a = el.clientWidth / Math.max(1, el.clientHeight);
+      camera.left = (-frustumHeight * a) / 2;
+      camera.right = (frustumHeight * a) / 2;
+      camera.top = frustumHeight / 2;
+      camera.bottom = -frustumHeight / 2;
       camera.updateProjectionMatrix();
       renderer.setSize(el.clientWidth, el.clientHeight);
     };
     window.addEventListener('resize', onResize);
 
+    // Snap initial camera cleanly
+    const initPy = sceneDef.getGroundY(playerPosRef.current.x, playerPosRef.current.z);
+    camera.position.set(playerPosRef.current.x, initPy + 12.2, playerPosRef.current.z + 13.5);
+    camera.lookAt(playerPosRef.current.x, initPy + 0.8, playerPosRef.current.z - 0.5);
+
     let raf = 0;
     let last = performance.now();
     let walkAnim = 0;
+    let heroDirRow = 0;
     let lastHudSync = 0;
 
     const animate = (now: number) => {
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
 
-      if (keysRef.current['q']) yawRef.current = Math.max(-0.55, yawRef.current - dt * 1.1);
-      if (keysRef.current['r']) yawRef.current *= 0.9;
+      let vx = 0;
+      let vz = 0;
+      if (!pausedRef.current) {
+        vx = dpadRef.current.dx;
+        vz = dpadRef.current.dz;
+        if (keysRef.current['w'] || keysRef.current['arrowup']) vz -= 1;
+        if (keysRef.current['s'] || keysRef.current['arrowdown']) vz += 1;
+        if (keysRef.current['a'] || keysRef.current['arrowleft']) vx -= 1;
+        if (keysRef.current['d'] || keysRef.current['arrowright']) vx += 1;
 
-      let vx = dpadRef.current.dx;
-      let vz = dpadRef.current.dz;
-      if (keysRef.current['w'] || keysRef.current['arrowup']) vz -= 1;
-      if (keysRef.current['s'] || keysRef.current['arrowdown']) vz += 1;
-      if (keysRef.current['a'] || keysRef.current['arrowleft']) vx -= 1;
-      if (keysRef.current['d'] || keysRef.current['arrowright']) vx += 1;
-
-      if (vx !== 0 || vz !== 0) {
-        targetPosRef.current = null;
-      } else if (targetPosRef.current) {
-        const dx = targetPosRef.current.x - playerPosRef.current.x;
-        const dz = targetPosRef.current.z - playerPosRef.current.z;
-        const dist = Math.hypot(dx, dz);
-        if (dist > 0.25) {
-          vx = dx / dist;
-          vz = dz / dist;
-        } else {
-          targetPosRef.current = null;
+        if (vx !== 0 || vz !== 0) {
+          astarPathRef.current = [];
+        } else if (astarPathRef.current.length > 0) {
+          const wp = astarPathRef.current[0];
+          const dx = wp.x - playerPosRef.current.x;
+          const dz = wp.z - playerPosRef.current.z;
+          const dist = Math.hypot(dx, dz);
+          if (dist > 0.22) {
+            vx = dx / dist;
+            vz = dz / dist;
+          } else {
+            astarPathRef.current.shift();
+          }
         }
       }
 
-      const isDashing = dashRef.current || Boolean(keysRef.current['shift']);
-      if (Math.hypot(vx, vz) > 0.05) {
-        const len = Math.hypot(vx, vz);
-        const speed = isDashing ? 9.2 : 5.4;
-        const nx = Math.max(-layout.worldW / 2 + 2, Math.min(layout.worldW / 2 - 2, playerPosRef.current.x + (vx / len) * speed * dt));
-        const nz = Math.max(-12.5, Math.min(layout.waterZ - 2.2, playerPosRef.current.z + (vz / len) * speed * dt));
-        playerPosRef.current.x = nx;
-        playerPosRef.current.z = nz;
-        walkAnim += dt * (isDashing ? 13 : 8.5);
+      const isBuffed = now < speedBuffUntilRef.current;
+      const isRunning = runModeRef.current || Boolean(keysRef.current['shift']) || isBuffed;
+      const moveSpeed = isBuffed ? 10.2 : isRunning ? 7.4 : 4.1;
+      const movingMag = Math.hypot(vx, vz);
+
+      if (movingMag > 0.05) {
+        const stepX = (vx / movingMag) * moveSpeed * dt;
+        const stepZ = (vz / movingMag) * moveSpeed * dt;
+        const nextPos = navGrid.resolveStep(
+          playerPosRef.current.x,
+          playerPosRef.current.z,
+          playerPosRef.current.x + stepX,
+          playerPosRef.current.z + stepZ
+        );
+        const movedDist = Math.hypot(nextPos.x - playerPosRef.current.x, nextPos.z - playerPosRef.current.z);
+        playerPosRef.current.x = nextPos.x;
+        playerPosRef.current.z = nextPos.z;
+
+        // Sync stride phase cleanly to real travelled distance (ZERO foot sliding!)
+        walkAnim += movedDist * (isRunning ? 2.1 : 2.35);
         const frameCol = Math.floor(walkAnim) % 4;
-        const ang = Math.atan2(vz, vx);
-        const dirRow = ((Math.round(ang / (Math.PI / 4)) + 6) % 8);
-        heroTex.offset.set(frameCol * 0.25, 1 - (dirRow + 1) * 0.125);
+        if (heroUses4Dir) {
+          heroDirRow = velocityTo4DirRow(vx, vz);
+          heroTex.offset.set(frameCol * 0.25, 1 - (heroDirRow + 1) * 0.25);
+        } else {
+          const ang = Math.atan2(vz, vx);
+          heroDirRow = (Math.round(ang / (Math.PI / 4)) + 6) % 8;
+          heroTex.offset.set(frameCol * 0.25, 1 - (heroDirRow + 1) * 0.125);
+        }
+      } else {
+        // Rest cleanly on standing frame 0
+        if (heroUses4Dir) {
+          heroTex.offset.set(0, 1 - (heroDirRow + 1) * 0.25);
+        } else {
+          heroTex.offset.set(0, 1 - (heroDirRow + 1) * 0.125);
+        }
       }
 
-      const py = layout.getGroundY(playerPosRef.current.x, playerPosRef.current.z);
-      heroSprite.position.set(playerPosRef.current.x, py + 0.82, playerPosRef.current.z);
+      const py = sceneDef.getGroundY(playerPosRef.current.x, playerPosRef.current.z);
+      heroSprite.position.set(playerPosRef.current.x, py + 0.85, playerPosRef.current.z);
       heroShadow.position.set(playerPosRef.current.x, py + 0.03, playerPosRef.current.z);
+      uPlayerPos.value.set(playerPosRef.current.x, py + 0.85, playerPosRef.current.z);
 
-      // Animate [F] Starlight Search Radar Wave!
+      // Update A* Click Goal Marker
+      if (astarPathRef.current.length > 0) {
+        const lastWp = astarPathRef.current[astarPathRef.current.length - 1];
+        const gy = sceneDef.getGroundY(lastWp.x, lastWp.z);
+        goalRing.position.set(lastWp.x, gy + 0.06, lastWp.z);
+        (goalRing.material as THREE.MeshBasicMaterial).opacity = 0.72;
+        const pulse = 0.9 + Math.sin(now * 0.01) * 0.15;
+        goalRing.scale.set(pulse, pulse, 1);
+      } else {
+        (goalRing.material as THREE.MeshBasicMaterial).opacity = 0;
+      }
+
+      // ── UPDATE WANDERING ANIMATED NPCs ──
+      for (const npc of npcRuntimes) {
+        const distToPlayer = Math.hypot(playerPosRef.current.x - npc.x, playerPosRef.current.z - npc.z);
+        if (pausedRef.current || distToPlayer < 2.2) {
+          // Pause & face player politely when nearby
+          if (npc.is4Dir) {
+            npc.dirRow = velocityTo4DirRow(playerPosRef.current.x - npc.x, playerPosRef.current.z - npc.z);
+            npc.tex.offset.set(0, 1 - (npc.dirRow + 1) * 0.25);
+          }
+          continue;
+        }
+        if (npc.path.length === 0) {
+          if (now >= npc.pauseUntil) {
+            const dest = navGrid.pickRandomWalkableNear(npc.def.x, npc.def.z, npc.def.patrolRadius);
+            if (dest) {
+              npc.path = navGrid.findPath(npc.x, npc.z, dest.x, dest.z);
+            }
+            if (npc.path.length === 0) {
+              npc.pauseUntil = now + 1800 + Math.random() * 1800;
+            }
+          }
+        } else {
+          const wp = npc.path[0];
+          const dx = wp.x - npc.x;
+          const dz = wp.z - npc.z;
+          const dist = Math.hypot(dx, dz);
+          if (dist < 0.2) {
+            npc.path.shift();
+            if (npc.path.length === 0) {
+              npc.pauseUntil = now + 2200 + Math.random() * 2400;
+              if (npc.is4Dir) npc.tex.offset.set(0, 1 - (npc.dirRow + 1) * 0.25);
+            }
+          } else {
+            const npcSpeed = 2.05;
+            const step = Math.min(dist, npcSpeed * dt);
+            const nx = npc.x + (dx / dist) * step;
+            const nz = npc.z + (dz / dist) * step;
+            const resolved = navGrid.resolveStep(npc.x, npc.z, nx, nz);
+            const moved = Math.hypot(resolved.x - npc.x, resolved.z - npc.z);
+            if (moved < 0.002) {
+              npc.path = [];
+              npc.pauseUntil = now + 1600;
+            } else {
+              npc.x = resolved.x;
+              npc.z = resolved.z;
+              npc.walkPhase += moved * 2.4;
+              if (npc.is4Dir) {
+                npc.dirRow = velocityTo4DirRow(dx, dz);
+                const col = Math.floor(npc.walkPhase) % 4;
+                npc.tex.offset.set(col * 0.25, 1 - (npc.dirRow + 1) * 0.25);
+              }
+            }
+          }
+        }
+        const ny = sceneDef.getGroundY(npc.x, npc.z);
+        const bob = npc.is4Dir ? 0 : Math.abs(Math.sin(npc.walkPhase * 1.6)) * 0.06;
+        npc.sprite.position.set(npc.x, ny + 0.78 + bob, npc.z);
+        npc.shadow.position.set(npc.x, ny + 0.03, npc.z);
+        npc.bubble.position.set(npc.x, ny + 1.72 + Math.sin(now * 0.004) * 0.05, npc.z);
+      }
+
+      // Animate Radar Ring
       if (radarPulseRef.current > 0) {
         radarPulseRef.current = Math.max(0, radarPulseRef.current - dt * 0.85);
         const prog = 1 - radarPulseRef.current;
@@ -644,7 +1147,11 @@ export const TownHD2DScreen: React.FC<TownHD2DScreenProps> = ({
         radarRingMat.opacity = 0;
       }
 
-      // Animate Hidden Loot Starlight Sparkle Beacons
+      // Animate Portal Rings & Hidden Loot Sparkles
+      for (const pr of portalRings) {
+        const sc = 1 + Math.sin(now * 0.005) * 0.12;
+        pr.scale.set(sc, sc, 1);
+      }
       for (const lb of lootBeacons) {
         const picked = collectedLootRef.current.has(lb.id);
         lb.sprite.visible = !picked;
@@ -657,15 +1164,15 @@ export const TownHD2DScreen: React.FC<TownHD2DScreenProps> = ({
         }
       }
 
-      waterMat.emissiveIntensity = 0.65 + Math.sin(now * 0.0022) * 0.2;
+      if (waterMat) {
+        waterMat.emissiveIntensity = 0.65 + Math.sin(now * 0.0022) * 0.2;
+      }
       motes.rotation.y = now * 0.00004;
 
-      // Smooth Follow Camera over the 3x Larger Town
-      const camDist = 12.2;
-      const camX = playerPosRef.current.x + Math.sin(yawRef.current) * camDist;
-      const camZ = playerPosRef.current.z + Math.cos(yawRef.current) * camDist;
-      camera.position.lerp(new THREE.Vector3(camX, py + 7.6, camZ), Math.min(1, dt * 6));
-      camera.lookAt(playerPosRef.current.x, py + 0.9, playerPosRef.current.z - 0.8);
+      // Smooth Fixed-Angle Orthographic Follow Camera (ZERO rotation!)
+      const desiredCam = new THREE.Vector3(playerPosRef.current.x, py + 12.2, playerPosRef.current.z + 13.5);
+      camera.position.lerp(desiredCam, Math.min(1, dt * 7));
+      camera.lookAt(camera.position.x, camera.position.y - 11.4, camera.position.z - 14.0);
 
       renderer.render(scene, camera);
 
@@ -673,11 +1180,24 @@ export const TownHD2DScreen: React.FC<TownHD2DScreenProps> = ({
         lastHudSync = now;
         const p = playerPosRef.current;
         setMinimapPos({ x: p.x, z: p.z });
-        setNearbyHotspot(layout.hotspots.find((h) => Math.hypot(h.x - p.x, h.z - p.z) <= h.radius) || null);
-        setNearbyNpc(layout.npcs.find((n) => Math.hypot(n.x - p.x, n.z - p.z) <= 2.3) || null);
+        setNpcMinimapPts(npcRuntimes.map((n) => ({ id: n.def.id, x: n.x, z: n.z })));
+
+        const hitHotspot = sceneDef.hotspots.find((h) => Math.hypot(h.x - p.x, h.z - p.z) <= h.radius) || null;
+        setNearbyHotspot(hitHotspot);
+
+        const hitNpc = npcRuntimes.find((n) => Math.hypot(n.x - p.x, n.z - p.z) <= 2.3)?.def || null;
+        setNearbyNpc(hitNpc);
+
         setNearbyLoot(
-          layout.hiddenLoot.find((l) => !collectedLootRef.current.has(l.id) && Math.hypot(l.x - p.x, l.z - p.z) <= 2.4) || null
+          sceneDef.hiddenLoot.find(
+            (l) => !collectedLootRef.current.has(l.id) && Math.hypot(l.x - p.x, l.z - p.z) <= 2.4
+          ) || null
         );
+
+        const isBehind = sceneDef.trees.some(
+          ([tx, tz]) => p.z < tz + 0.1 && Math.hypot(p.x - tx, p.z - (tz - 1.1)) < 2.2
+        );
+        setBehindTreeActive(isBehind);
       }
 
       raf = requestAnimationFrame(animate);
@@ -690,106 +1210,116 @@ export const TownHD2DScreen: React.FC<TownHD2DScreenProps> = ({
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       renderer.dispose();
     };
-  }, [layout, save.apostle, save.currentMinute, locale]);
+  }, [sceneDef, navGrid, save.apostle, locale]);
+
+  const classMeta = CLASS_META[save.classId];
+  const hpPct = Math.max(0, Math.min(100, Math.round((save.stats.stamina / Math.max(1, save.stats.maxStamina)) * 100)));
+  const mpMax = Math.max(60, save.stats.level * 25 + 40);
+  const mpPct = Math.max(0, Math.min(100, Math.round((save.stats.magic / mpMax) * 100)));
 
   return (
-    <section className="hd2d-town-stage" data-testid="hd2d-town-screen">
+    <section
+      className="hd2d-town-stage rpg-v4-stage"
+      data-testid="hd2d-town-screen"
+      data-scene-id={sceneId}
+      data-behind-tree={behindTreeActive ? 'true' : 'false'}
+    >
       <div ref={mountRef} className="hd2d-canvas-host" />
-      <div className="hd2d-tiltshift-top" aria-hidden="true" />
-      <div className="hd2d-tiltshift-bottom" aria-hidden="true" />
 
-      {/* Wandering Sword / Brown Dust 2 Top-Left Portrait & Quest Tracker */}
-      <div className="hd2d-hud-topleft">
-        <div className="hd2d-portrait-card">
-          <img
-            src={`./assets/portraits/${save.apostle}.webp`}
-            alt={t.apostleNames[save.apostle]}
-            className="hd2d-portrait-img"
-          />
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontWeight: 700, fontSize: '0.86rem', color: '#FEF08A' }}>
-              {save.playerName} · {t.townNames[townDef.id]}
-            </div>
-            <div className="hd2d-bar-row">
-              <span>STA</span>
-              <div className="mini-bar"><div style={{ width: `${(save.stats.stamina / save.stats.maxStamina) * 100}%`, background: '#34D399' }} /></div>
-            </div>
-            <div className="hd2d-bar-row">
-              <span>MP</span>
-              <div className="mini-bar"><div style={{ width: `${Math.min(100, save.stats.magic * 2)}%`, background: '#38BDF8' }} /></div>
-            </div>
+      {/* ── UPPER-LEFT: ORNATE RPG CHARACTER FRAME (Class Emblem + Title + HP/MP — ZERO tutorial text, ZERO portrait!) ── */}
+      <div className="rpg-upper-left" data-testid="rpg-char-frame">
+        <div className="rpg-char-frame">
+          <div className="rpg-class-emblem" style={{ borderColor: classMeta.color, color: classMeta.color }}>
+            {classMeta.icon === 'wand' && <Wand2 size={22} />}
+            {classMeta.icon === 'sword' && <Swords size={22} />}
+            {classMeta.icon === 'zap' && <Zap size={22} />}
+            {classMeta.icon === 'sparkles' && <Sparkles size={22} />}
           </div>
-        </div>
-
-        <div className="hd2d-quest-tracker" onClick={onOpenQuests}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', color: '#FDE047', fontWeight: 700, fontSize: '0.8rem' }}>
-            <ScrollText size={13} />
-            <span>{locale === 'en' ? 'Active Quest' : '當前任務追蹤'}</span>
-          </div>
-          <div style={{ fontSize: '0.78rem', color: '#E2E8F0', marginTop: '0.2rem' }}>
-            {currentMainQuest ? currentMainQuest.title[locale] : '探索大型 2.5D 城鎮・星光雷達尋寶・衝刺 Rank S！'}
-          </div>
-          <div style={{ fontSize: '0.71rem', color: '#94A3B8', marginTop: '0.2rem' }}>
-            WASD 行走 · [Shift] 衝刺 · [F] 星光探索 · [E] 互動
+          <div className="rpg-char-meta">
+            <div className="rpg-char-title-row">
+              <span className="rpg-char-title-badge" style={{ color: classMeta.color }}>
+                {classMeta.title[locale]}
+              </span>
+              <span className="rpg-char-lv">Lv.{save.stats.level}</span>
+            </div>
+            <div className="rpg-char-name-row">
+              <strong>{save.playerName}</strong>
+              <span className="rpg-gold-chip">🪙 {save.stats.gold.toLocaleString()}</span>
+            </div>
+            <div className="rpg-bar-line">
+              <span className="rpg-bar-lbl hp">HP</span>
+              <div className="rpg-bar-track">
+                <div className="rpg-bar-fill hp" style={{ width: `${hpPct}%` }} />
+              </div>
+              <span className="rpg-bar-num">{save.stats.stamina}/{save.stats.maxStamina}</span>
+            </div>
+            <div className="rpg-bar-line">
+              <span className="rpg-bar-lbl mp">MP</span>
+              <div className="rpg-bar-track">
+                <div className="rpg-bar-fill mp" style={{ width: `${mpPct}%` }} />
+              </div>
+              <span className="rpg-bar-num">{save.stats.magic}/{mpMax}</span>
+            </div>
           </div>
         </div>
       </div>
 
-      {/* Top-Right Quick Bar + Field Skills */}
-      <div className="hd2d-quick-bar">
-        <button type="button" className="btn-glass-xs" data-testid="hd2d-return-home-btn" onClick={onReturnHome}>
-          <ArrowLeft size={13} /> 回自宅
+      {/* ── UPPER-RIGHT: MAPLESTORY-STYLE 5-SLOT PINNED QUEST TRACKER ── */}
+      <aside className="rpg-quest-tracker" data-testid="rpg-quest-tracker">
+        <button type="button" className="rpg-qt-header" onClick={onOpenQuests}>
+          <span><ScrollText size={13} /> {locale === 'en' ? 'Quest Tracker' : '任務追蹤'} ({trackedQuests.length}/5)</span>
+          <span className="rpg-qt-manage">{locale === 'en' ? 'Log' : '總覽'} ▸</span>
         </button>
-        <button
-          type="button"
-          className="btn-gold-xs"
-          data-testid="field-skill-radar-btn"
-          style={{ background: 'linear-gradient(135deg,#a855f7,#7c3aed)', color: '#fff' }}
-          onClick={triggerSearchRadar}
-        >
-          <Radar size={13} /> [F] 星光探索
-        </button>
-        <button
-          type="button"
-          className={dashActive ? 'btn-gold-xs' : 'btn-glass-xs'}
-          data-testid="field-skill-dash-btn"
-          onClick={() => setDashActive((d) => !d)}
-        >
-          <Wind size={13} /> {dashActive ? '衝刺中 ON' : '衝刺奔跑'}
-        </button>
-        <button type="button" className="btn-gold-xs" data-testid="hd2d-quick-fishing-btn" onClick={() => onOpenJobMinigame('fishing')}>
-          🎣 釣魚
-        </button>
-        <button type="button" className="btn-gold-xs" data-testid="hd2d-quick-blacksmith-btn" onClick={() => onOpenJobMinigame('blacksmith')}>
-          🔨 打鐵
-        </button>
-        <button type="button" className="btn-gold-xs" data-testid="hd2d-quick-tavern-btn" onClick={() => onOpenJobMinigame('tavern')}>
-          🍳 酒館
-        </button>
-        {layout.archetype === 'forest' && (
-          <button type="button" className="btn-gold-xs" data-testid="hd2d-quick-gathering-btn" onClick={() => onOpenJobMinigame('gathering')}>
-            🌿 採藥
-          </button>
-        )}
-      </div>
+        <div className="rpg-qt-list">
+          {trackedQuests.length === 0 ? (
+            <div className="rpg-qt-empty">
+              {locale === 'en' ? 'No active quests — visit Guild Hall!' : '尚無追蹤任務，前往公會承接！'}
+            </div>
+          ) : (
+            trackedQuests.map((q) => {
+              const ready = q.isComplete(save);
+              return (
+                <button
+                  key={q.id}
+                  type="button"
+                  className={`rpg-qt-item${ready ? ' is-ready' : ''}`}
+                  onClick={onOpenQuests}
+                  data-testid={`hud-quest-${q.id}`}
+                >
+                  <div className="rpg-qt-title">
+                    <span className={`rpg-qt-tag ${q.category}`}>
+                      {q.category === 'main' ? '主線' : '支線'}
+                    </span>
+                    <span>{q.title[locale]}</span>
+                  </div>
+                  <div className="rpg-qt-prog">
+                    {ready ? '✅ ' : '▸ '}
+                    {q.progressText(save, locale)}
+                  </div>
+                </button>
+              );
+            })
+          )}
+        </div>
+      </aside>
 
-      {/* Proximity [E] Interact Floating Prompt */}
+      {/* ── PROXIMITY [F] INTERACT PROMPT ── */}
       {(nearbyLoot || nearbyNpc || nearbyHotspot) && !activeVnNpc && (
         <div className="hd2d-interact-pill" data-testid="hd2d-interact-prompt">
           <button type="button" className="btn-gold-lg" onClick={handleInteractPrimary}>
             <MapPin size={16} />
             <span>
               {nearbyLoot
-                ? `[E] ✨ 拾取：${nearbyLoot.label[locale]}`
+                ? `[F] ✨ 拾取：${nearbyLoot.label[locale]}`
                 : nearbyNpc
-                ? `[E] 💬 與 ${nearbyNpc.name[locale]} 對話`
-                : `[E] ${nearbyHotspot!.icon} ${nearbyHotspot!.label[locale]}`}
+                  ? `[F] 💬 與 ${nearbyNpc.name[locale]} 對話`
+                  : `[F] ${nearbyHotspot!.icon} ${nearbyHotspot!.label[locale]}`}
             </span>
           </button>
         </div>
       )}
 
-      {/* Brown Dust 2 / Visual Novel Half-Body Portrait Dialogue Box */}
+      {/* ── VN DIALOGUE BOX ── */}
       {activeVnNpc && (
         <div className="vn-overlay-stage" data-testid="vn-dialogue-overlay">
           <div className="vn-portraits-row">
@@ -799,7 +1329,7 @@ export const TownHD2DScreen: React.FC<TownHD2DScreenProps> = ({
               className="vn-half-standee"
             />
             <img
-              src={`./assets/hd2d/${activeVnNpc.file}`}
+              src={`./assets/hd2d/${activeVnNpc.fallbackFile}`}
               alt={activeVnNpc.name[locale]}
               className="vn-npc-bust"
             />
@@ -855,7 +1385,7 @@ export const TownHD2DScreen: React.FC<TownHD2DScreenProps> = ({
                     ]);
                   }}
                 >
-                  下一句 ▶
+                  [F] 下一句 ▶
                 </button>
               ) : null}
               {activeVnNpc.actionKind && activeVnNpc.actionLabel && (
@@ -865,7 +1395,7 @@ export const TownHD2DScreen: React.FC<TownHD2DScreenProps> = ({
                   onClick={() => {
                     const k = activeVnNpc.actionKind!;
                     setActiveVnNpc(null);
-                    triggerHotspot(k);
+                    triggerHotspotKind(k);
                   }}
                 >
                   ✨ {activeVnNpc.actionLabel[locale]}
@@ -876,8 +1406,35 @@ export const TownHD2DScreen: React.FC<TownHD2DScreenProps> = ({
         </div>
       )}
 
-      {/* Bottom-Left Touch D-Pad */}
-      <div className="hd2d-touch-dpad">
+      {/* ── BOTTOM-LEFT: LIVE ANIMATED VIDEO CHARACTER PORTRAIT (NO D-PAD ON PC!) ── */}
+      <button
+        type="button"
+        className="rpg-live-portrait-frame"
+        data-testid="rpg-live-portrait"
+        onClick={() => setPortraitClickPlaying(true)}
+        title={t.apostleNames[save.apostle]}
+      >
+        <div className="rpg-live-portrait-inner">
+          <video
+            ref={portraitVideoRef}
+            key={portraitClickPlaying ? 'click' : 'idle'}
+            className="rpg-live-portrait-video"
+            src={portraitClickPlaying ? './assets/video/gemini_click.webm' : './assets/video/gemini_idle.webm'}
+            autoPlay
+            loop={!portraitClickPlaying}
+            muted
+            playsInline
+            onEnded={() => {
+              if (portraitClickPlaying) setPortraitClickPlaying(false);
+            }}
+            data-testid="rpg-live-portrait-video"
+          />
+        </div>
+        <span className="rpg-live-portrait-tag">{t.apostleNames[save.apostle]}</span>
+      </button>
+
+      {/* Mobile-only compact D-pad (strictly hidden on Desktop!) */}
+      <div className="hd2d-touch-dpad mobile-only-dpad">
         <button
           type="button"
           className="dpad-btn"
@@ -910,49 +1467,173 @@ export const TownHD2DScreen: React.FC<TownHD2DScreenProps> = ({
         </div>
       </div>
 
-      {/* Bottom-Right Circular Minimap (shows landmarks + Radar-revealed hidden treasures!) */}
-      <div className="hd2d-minimap" data-testid="hd2d-minimap" title="Click a landmark to auto-walk">
-        <div className="hd2d-minimap-water" />
-        <div className="hd2d-minimap-terrace" />
-        {layout.hotspots.map((hs) => {
-          const mx = ((hs.x + layout.worldW / 2) / layout.worldW) * 100;
-          const my = ((hs.z + layout.worldD / 2) / layout.worldD) * 100;
-          return (
-            <button
-              key={hs.id}
-              type="button"
-              className="hd2d-minimap-dot"
-              style={{ left: `${mx}%`, top: `${my}%`, background: hs.color }}
-              title={hs.label[locale]}
-              onClick={() => {
-                targetPosRef.current = { x: hs.x, z: hs.z + 1.2 };
-              }}
-            />
-          );
-        })}
-        {Date.now() < radarRevealedUntil &&
-          layout.hiddenLoot
-            .filter((l) => !collectedLootIds.includes(l.id))
-            .map((lt) => (
-              <div
-                key={lt.id}
-                className="hd2d-minimap-dot"
-                style={{
-                  left: `${((lt.x + layout.worldW / 2) / layout.worldW) * 100}%`,
-                  top: `${((lt.z + layout.worldD / 2) / layout.worldD) * 100}%`,
-                  background: '#FDE047',
-                  boxShadow: '0 0 8px #FDE047',
+      {/* ── BOTTOM-CENTER: [1]–[5] RPG SKILL HOTBAR + REDESIGNED [Z] WALK/RUN ICON TOGGLE ── */}
+      <div className="rpg-bottom-hotbar-wrap" data-testid="rpg-skill-hotbar">
+        <button
+          type="button"
+          className={`rpg-walkrun-btn${runMode ? ' is-run' : ' is-walk'}`}
+          data-testid="walk-run-toggle-btn"
+          onClick={() => setRunMode((r) => !r)}
+          title={runMode ? '[Z] Running Mode (Click or Z to Walk)' : '[Z] Walking Mode (Click or Z to Run)'}
+          aria-label="Toggle Walk / Run"
+        >
+          <span className="rpg-hotkey-cap">Z</span>
+          {runMode ? <Wind size={20} /> : <Footprints size={20} />}
+        </button>
+
+        <div className="rpg-hotbar-divider" aria-hidden="true" />
+
+        <button
+          type="button"
+          className="rpg-skill-slot"
+          data-testid="hotbar-skill-1"
+          onClick={() => handleHotbarAction(1)}
+          title={locale === 'en' ? '[1] Starlight Radar' : '[1] 星光探索雷達'}
+        >
+          <span className="rpg-hotkey-cap">1</span>
+          <Radar size={19} color="#C084FC" />
+          <span className="rpg-skill-name">{locale === 'en' ? 'Radar' : '星光探索'}</span>
+        </button>
+
+        <button
+          type="button"
+          className="rpg-skill-slot"
+          data-testid="hotbar-skill-2"
+          onClick={() => handleHotbarAction(2)}
+          title={locale === 'en' ? '[2] Arcane Sense' : '[2] 魔導採集感知'}
+        >
+          <span className="rpg-hotkey-cap">2</span>
+          <Sparkles size={19} color="#FDE047" />
+          <span className="rpg-skill-name">{locale === 'en' ? 'Sense' : '魔導感知'}</span>
+        </button>
+
+        <button
+          type="button"
+          className="rpg-skill-slot"
+          data-testid="hotbar-skill-3"
+          onClick={() => handleHotbarAction(3)}
+          title={locale === 'en' ? '[3] Gale Step (+Speed)' : '[3] 疾風步（加速 8 秒）'}
+        >
+          <span className="rpg-hotkey-cap">3</span>
+          <Zap size={19} color="#38BDF8" />
+          <span className="rpg-skill-name">{locale === 'en' ? 'Gale' : '疾風步'}</span>
+        </button>
+
+        <button
+          type="button"
+          className="rpg-skill-slot"
+          data-testid="hotbar-skill-4"
+          onClick={() => handleHotbarAction(4)}
+          title={locale === 'en' ? '[4] Starlight Heal' : '[4] 治癒微光（回復體力）'}
+        >
+          <span className="rpg-hotkey-cap">4</span>
+          <Heart size={19} color="#4ADE80" />
+          <span className="rpg-skill-name">{locale === 'en' ? 'Heal' : '治癒微光'}</span>
+        </button>
+
+        <button
+          type="button"
+          className="rpg-skill-slot"
+          data-testid="hotbar-skill-5"
+          onClick={() => handleHotbarAction(5)}
+          title={
+            save.joinedAlchemistGuild
+              ? '[5] 隨身鍊金釜（鍊金副職）'
+              : '[5] 商道鑑定（檢視行情）'
+          }
+        >
+          <span className="rpg-hotkey-cap">5</span>
+          {save.joinedAlchemistGuild ? (
+            <FlaskConical size={19} color="#E879F9" />
+          ) : (
+            <Shield size={19} color="#FBBF24" />
+          )}
+          <span className="rpg-skill-name">
+            {save.joinedAlchemistGuild
+              ? locale === 'en' ? 'Cauldron' : '隨身鍊金'
+              : locale === 'en' ? 'Appraise' : '商道鑑定'}
+          </span>
+        </button>
+      </div>
+
+      {/* ── BOTTOM-RIGHT: ENLARGED DESIGNED ORNATE MINIMAP + [M] WORLD MAP ── */}
+      <div className="rpg-minimap-frame" data-testid="hd2d-minimap">
+        <div className="rpg-minimap-header">
+          <span className="rpg-minimap-scene-name" data-testid="minimap-scene-name">
+            <Compass size={13} /> {sceneDef.name[locale]}
+          </span>
+          <button
+            type="button"
+            className="rpg-minimap-world-btn"
+            data-testid="open-world-map-btn"
+            onClick={onOpenWorldMap}
+          >
+            <MapIcon size={12} /> [M]
+          </button>
+        </div>
+
+        <div className="rpg-minimap-canvas">
+          {sceneDef.hasWater && <div className="rpg-minimap-water" />}
+          <div className="rpg-minimap-terrace" />
+
+          {/* Hotspots / Buildings / Portals */}
+          {sceneDef.hotspots.map((hs) => {
+            const mx = ((hs.x + sceneDef.worldW / 2) / sceneDef.worldW) * 100;
+            const my = ((hs.z + sceneDef.worldD / 2) / sceneDef.worldD) * 100;
+            const isPortal = hs.kind === 'portal_scene' || hs.kind === 'dungeon_portal';
+            return (
+              <button
+                key={hs.id}
+                type="button"
+                className={`rpg-minimap-dot${isPortal ? ' is-portal' : ''}`}
+                style={{ left: `${mx}%`, top: `${my}%`, background: hs.color }}
+                title={hs.label[locale]}
+                onClick={() => {
+                  const path = navGrid.findPath(playerPosRef.current.x, playerPosRef.current.z, hs.exitSpawn.x, hs.exitSpawn.z);
+                  astarPathRef.current = path;
                 }}
               />
-            ))}
-        <div
-          className="hd2d-minimap-player"
-          style={{
-            left: `${((minimapPos.x + layout.worldW / 2) / layout.worldW) * 100}%`,
-            top: `${((minimapPos.z + layout.worldD / 2) / layout.worldD) * 100}%`,
-          }}
-        />
-        <Compass size={12} className="hd2d-minimap-compass" />
+            );
+          })}
+
+          {/* Wandering NPCs */}
+          {npcMinimapPts.map((n) => (
+            <div
+              key={n.id}
+              className="rpg-minimap-npc"
+              style={{
+                left: `${((n.x + sceneDef.worldW / 2) / sceneDef.worldW) * 100}%`,
+                top: `${((n.z + sceneDef.worldD / 2) / sceneDef.worldD) * 100}%`,
+              }}
+            />
+          ))}
+
+          {/* Radar-revealed hidden loot */}
+          {Date.now() < radarRevealedUntil &&
+            sceneDef.hiddenLoot
+              .filter((l) => !collectedLootIds.includes(l.id))
+              .map((lt) => (
+                <div
+                  key={lt.id}
+                  className="rpg-minimap-dot"
+                  style={{
+                    left: `${((lt.x + sceneDef.worldW / 2) / sceneDef.worldW) * 100}%`,
+                    top: `${((lt.z + sceneDef.worldD / 2) / sceneDef.worldD) * 100}%`,
+                    background: '#FDE047',
+                    boxShadow: '0 0 8px #FDE047',
+                  }}
+                />
+              ))}
+
+          {/* Live Player Marker */}
+          <div
+            className="rpg-minimap-player"
+            style={{
+              left: `${((minimapPos.x + sceneDef.worldW / 2) / sceneDef.worldW) * 100}%`,
+              top: `${((minimapPos.z + sceneDef.worldD / 2) / sceneDef.worldD) * 100}%`,
+            }}
+          />
+        </div>
       </div>
 
       {toast && <div className="stage-toast">{toast}</div>}

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Award, CheckSquare, Coins, FlaskConical, ScrollText, Square, Trash2, X } from 'lucide-react';
+import { Award, CheckSquare, Coins, FlaskConical, Pin, ScrollText, Square, Trash2, X } from 'lucide-react';
 import { Locale, SaveState } from '../types';
 import { Translations } from '../i18n';
 import { MAIN_QUESTS, QuestDef, SIDE_QUESTS } from '../data/quests';
@@ -8,6 +8,8 @@ interface QuestLogModalProps {
   t: Translations;
   locale: Locale;
   save: SaveState;
+  pinnedQuestIds?: string[];
+  onTogglePinQuest?: (questId: string) => void;
   onClaimQuest: (quest: QuestDef) => void;
   onAbandonSideQuest: (questId: string) => void;
   onClose: () => void;
@@ -17,6 +19,8 @@ export const QuestLogModal: React.FC<QuestLogModalProps> = ({
   t,
   locale,
   save,
+  pinnedQuestIds = [],
+  onTogglePinQuest,
   onClaimQuest,
   onAbandonSideQuest,
   onClose,
@@ -169,6 +173,21 @@ export const QuestLogModal: React.FC<QuestLogModalProps> = ({
                 </div>
 
                 <div className="quest-detail-actions">
+                  {onTogglePinQuest && (
+                    <button
+                      type="button"
+                      className={pinnedQuestIds.includes(selectedQuest.id) ? 'btn-gold-xs' : 'btn-glass-sm'}
+                      data-testid="quest-pin-btn"
+                      onClick={() => onTogglePinQuest(selectedQuest.id)}
+                    >
+                      <Pin size={14} />
+                      <span>
+                        {pinnedQuestIds.includes(selectedQuest.id)
+                          ? locale === 'en' ? 'Pinned' : '已釘選追蹤'
+                          : locale === 'en' ? 'Pin to HUD' : '釘選至右上追蹤'}
+                      </span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="btn-gold-lg"

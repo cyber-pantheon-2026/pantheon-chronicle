@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Backpack, Cloud, FlaskConical, Landmark, RotateCcw, Volume2, VolumeX } from 'lucide-react';
+import { Backpack, Settings, User } from 'lucide-react';
 import {
   ActivityTheaterResult,
   AlchemyIngredientId,
@@ -27,6 +27,7 @@ import {
   canAffordTime,
   canEnterDungeonRank,
   consumeTime,
+  DAY_END_MINUTE,
   DAY_START_MINUTE,
   FAME_MILESTONE_EVENTS,
   findMatchingPotionIndex,
@@ -35,6 +36,7 @@ import {
   getNewlyTriggeredFameEvents,
   getNextPromotion,
   getPotionTierLabel,
+  minuteToTimeOfDay,
   POTION_NODE_MAP,
   type DailyMerchant,
   type MerchantStockItem,
@@ -91,6 +93,15 @@ import { InventoryModal } from './components/InventoryModal';
 import { CgGalleryModal } from './components/CgGalleryModal';
 import { CloudSaveModal } from './components/CloudSaveModal';
 import { VnDialogueBox } from './components/VnDialogueBox';
+import {
+  CharacterMenuModal,
+  DungeonPortalModal,
+  RankDetailModal,
+  SettingsModal,
+  WorldEventModal,
+  WorldMapModal,
+} from './components/ChronicleModals';
+import { WORLD_SCENES, type WorldSceneId } from './data/worldScenes';
 
 const LOCALE_KEY = 'cp-chronicle-locale';
 
@@ -160,6 +171,23 @@ export default function App() {
     onSuccess: (finalPrice: number) => void;
   } | null>(null);
   const [newGameConfirm, setNewGameConfirm] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [rankModalOpen, setRankModalOpen] = useState(false);
+  const [worldEventModalOpen, setWorldEventModalOpen] = useState(false);
+  const [worldMapOpen, setWorldMapOpen] = useState(false);
+  const [charMenuTab, setCharMenuTab] = useState<'character' | 'party' | null>(null);
+  const [dungeonPortalOpen, setDungeonPortalOpen] = useState(false);
+  const [vnOpen, setVnOpen] = useState(false);
+  const [activeScene, setActiveScene] = useState<Exclude<WorldSceneId, 'home'>>('starlight_town');
+  const [sceneSpawn, setSceneSpawn] = useState<{ x: number; z: number } | null>(null);
+  const [pinnedQuestIds, setPinnedQuestIds] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem('cp-chronicle-pinned-quests');
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  });
   const [vnText, setVnText] = useState<string | null>(null);
   const [vnLineIdx, setVnLineIdx] = useState(0);
   const [standeeHopKey, setStandeeHopKey] = useState(0);
@@ -212,6 +240,164 @@ export default function App() {
   useEffect(() => {
     bgm.playTrack(screen === 'dungeon' ? 'battle' : 'town');
   }, [screen]);
+
+  const isAnyModalOpen = Boolean(
+    settingsOpen ||
+      rankModalOpen ||
+      worldEventModalOpen ||
+      worldMapOpen ||
+      charMenuTab ||
+      dungeonPortalOpen ||
+      questsOpen ||
+      inventoryOpen ||
+      cgOpen ||
+      cloudOpen ||
+      alchemyOpen ||
+      v2HubTab ||
+      activeJobGame ||
+      haggleReq ||
+      theater ||
+      newGameConfirm ||
+      vnOpen
+  );
+
+  // Real-Time Advancing Clock: 1 in-game minute = 1 real second while roaming; auto-pauses in ANY modal/menu!
+  useEffect(() => {
+    const isRoaming = screen === 'town_map' || screen === 'home' || screen === 'outskirts';
+    if (!save || !isRoaming || isAnyModalOpen) return;
+    const iv = window.setInterval(() => {
+      setSave((prev) => {
+        if (!prev || prev.currentMinute >= DAY_END_MINUTE) return prev;
+        const nextMin = Math.min(DAY_END_MINUTE, prev.currentMinute + 1);
+        return {
+          ...prev,
+          currentMinute: nextMin,
+          timeOfDay: minuteToTimeOfDay(nextMin),
+        };
+      });
+    }, 1000);
+    return () => window.clearInterval(iv);
+  }, [Boolean(save), screen, isAnyModalOpen]);
+
+  // Global RPG menu shortcuts: [C] Character, [P] Party, [B] Inventory, [M] World Map (in home too)
+  useEffect(() => {
+    if (!save || screen === 'creator' || screen === 'dungeon') return;
+    const onKD = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName?.toLowerCase();
+      if (tag === 'input' || tag === 'textarea') return;
+      const k = e.key.toLowerCase();
+      if (k === 'c') {
+        e.preventDefault();
+        setCharMenuTab((cur) => (cur === 'character' ? null : 'character'));
+      } else if (k === 'p') {
+        e.preventDefault();
+        setCharMenuTab((cur) => (cur === 'party' ? null : 'party'));
+      } else if (k === 'b') {
+        e.preventDefault();
+        setInventoryOpen((o) => !o);
+      } else if (k === 'm' && screen === 'home') {
+        e.preventDefault();
+        setWorldMapOpen((o) => !o);
+      } else if (k === 'escape') {
+        setSettingsOpen(false);
+        setRankModalOpen(false);
+        setWorldEventModalOpen(false);
+        setWorldMapOpen(false);
+        setCharMenuTab(null);
+        setDungeonPortalOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKD);
+    return () => window.removeEventListener('keydown', onKD);
+  }, [Boolean(save), screen]);
+
+  const handleTogglePinQuest = (questId: string) => {
+    setPinnedQuestIds((prev) => {
+      const exists = prev.includes(questId);
+      const next = exists ? prev.filter((id) => id !== questId) : [...prev, questId].slice(0, 5);
+      try {
+        localStorage.setItem('cp-chronicle-pinned-quests', JSON.stringify(next));
+      } catch {
+        // ignore storage error
+      }
+      return next;
+    });
+  };
+
+  const handleEnterDungeonDirect = (dungeon: TownDungeonInstance) => {
+    if (!save) return;
+    if (dungeon.rank !== 'D' && !canEnterDungeonRank(save, dungeon.rank)) {
+      showToast(`🏅 進入 ${dungeon.rank} 級地下城需要冒險家 Rank ${dungeon.rank}！`);
+      return;
+    }
+    const cost = ACTION_TIME_COSTS.dungeon;
+    const { nextMinute, nextTimeOfDay } = consumeTime(save.currentMinute, Math.min(cost, Math.max(0, DAY_END_MINUTE - save.currentMinute)));
+    setSave({ ...save, currentMinute: nextMinute, timeOfDay: nextTimeOfDay });
+    setDungeonPortalOpen(false);
+    setActiveDungeon(dungeon);
+    setScreen('dungeon');
+  };
+
+  const handleHotbarSkill = (slot: 1 | 2 | 3 | 4 | 5) => {
+    if (!save) return;
+    if (slot === 1) {
+      showToast(locale === 'en' ? '✨ [1] Starlight Radar scanning area!' : '✨ [1] 星光探索雷達掃描中！');
+    } else if (slot === 2) {
+      showToast(locale === 'en' ? '🔮 [2] Arcane Sense pulsed nearby!' : '🔮 [2] 魔導感知：附近隱藏寶物已標記！');
+    } else if (slot === 3) {
+      showToast(locale === 'en' ? '⚡ [3] Gale Step active (+Speed 8s)!' : '⚡ [3] 疾風步發動！移動速度大幅提升 8 秒！');
+    } else if (slot === 4) {
+      if (save.stats.stamina >= save.stats.maxStamina) {
+        showToast(locale === 'en' ? '💚 HP/Stamina is already full!' : '💚 體力已全滿！');
+        return;
+      }
+      setSave((prev) =>
+        prev
+          ? {
+              ...prev,
+              stats: {
+                ...prev.stats,
+                stamina: Math.min(prev.stats.maxStamina, prev.stats.stamina + 18),
+              },
+            }
+          : prev
+      );
+      showToast(locale === 'en' ? '💚 [4] Starlight Heal restored +18 HP!' : '💚 [4] 治癒微光發動！回復 +18 HP/體力！');
+    } else if (slot === 5) {
+      if (save.joinedAlchemistGuild) {
+        setAlchemyOpen(true);
+      } else {
+        setWorldEventModalOpen(true);
+      }
+    }
+  };
+
+  // Playwright QA Debug Helper
+  useEffect(() => {
+    (window as unknown as Record<string, unknown>).__CHRONICLE_APP_DEBUG__ = {
+      getState: () => ({
+        screen,
+        activeScene,
+        currentMinute: save?.currentMinute ?? null,
+        isAnyModalOpen,
+        adventurerRank: save?.adventurerRank ?? null,
+      }),
+      switchScene: (next: WorldSceneId, sp?: { x: number; z: number }) => {
+        if (next === 'home') {
+          setScreen('home');
+        } else {
+          setActiveScene(next);
+          setSceneSpawn(sp ?? WORLD_SCENES[next].defaultSpawn);
+          setScreen('town_map');
+        }
+      },
+      openDungeonPortal: () => setDungeonPortalOpen(true),
+      openWorldMap: () => setWorldMapOpen(true),
+    };
+    return () => {
+      delete (window as unknown as Record<string, unknown>).__CHRONICLE_APP_DEBUG__;
+    };
+  }, [screen, activeScene, save?.currentMinute, save?.adventurerRank, isAnyModalOpen]);
 
   const handleStartNewJourney = (playerName: string, apostle: ApostleId, town: TownId) => {
     const fresh = createInitialSave(playerName, apostle, town);
@@ -1537,127 +1723,77 @@ export default function App() {
   return (
     <div className="app-root">
       <header className="top-bar">
+        {/* TOP-LEFT BAR: NO game title/logo! Ticking Day/Time + clickable Rank + clickable World Event! */}
         <div className="top-bar-left">
-          <img src="./assets/ui/cp_boot_logo.png" alt="" className="brand-crest" />
-          <div className="brand-titles">
-            <strong>{t.gameTitle}</strong>
-            {save && screen !== 'creator' && (() => {
-              const wp = resolveWorldPhase(save.day, save.mainQuestIndex, save.worldPhaseOverride);
-              return (
-                <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', alignItems: 'center' }}>
-                  <span className="day-pill" data-testid="clock-pill">
-                    {t.dayLabel.replace('{d}', String(save.day))} · ⏰ {formatClock(save.currentMinute)}
-                  </span>
-                  <span className="day-pill" style={{ borderColor: 'rgba(250,204,21,0.45)', color: '#FDE047' }}>
-                    {save.adventurerRegistered ? `🏅 Rank ${save.adventurerRank}` : '📜 未登記'}
-                  </span>
-                  <span className="day-pill hide-xs" style={{ borderColor: wp.accent }}>
-                    {wp.icon} {wp.name[locale]}
-                  </span>
-                </div>
-              );
-            })()}
-          </div>
+          {save && screen !== 'creator' && (() => {
+            const wp = resolveWorldPhase(save.day, save.mainQuestIndex, save.worldPhaseOverride);
+            return (
+              <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                <span className="day-pill" data-testid="clock-pill">
+                  {t.dayLabel.replace('{d}', String(save.day))} · ⏰ {formatClock(save.currentMinute)}
+                </span>
+                <button
+                  type="button"
+                  className="day-pill day-pill-clickable"
+                  data-testid="rank-pill-btn"
+                  style={{ borderColor: 'rgba(250,204,21,0.55)', color: '#FDE047' }}
+                  onClick={() => setRankModalOpen(true)}
+                  title={locale === 'en' ? 'View Adventurer Rank Details' : '點擊檢視冒險家階級與晉升條件'}
+                >
+                  {save.adventurerRegistered ? `🏅 Rank ${save.adventurerRank}` : '📜 Rank F (未登記)'}
+                </button>
+                <button
+                  type="button"
+                  className="day-pill day-pill-clickable"
+                  data-testid="world-event-pill-btn"
+                  style={{ borderColor: wp.accent }}
+                  onClick={() => setWorldEventModalOpen(true)}
+                  title={locale === 'en' ? 'View World Events & Economy' : '點擊檢視世界局勢與物價倍率'}
+                >
+                  {wp.icon} {wp.name[locale]}
+                </button>
+              </div>
+            );
+          })()}
         </div>
 
+        {/* TOP-RIGHT BAR: Removed Alchemy & Commerce shortcuts! Clean Character + Bag + Single Gear Settings Icon! */}
         <div className="top-bar-right">
-          <div className="audio-controls">
-            <button
-              type="button"
-              className="btn-glass-icon"
-              aria-label={muted ? t.bgmUnmute : t.bgmMute}
-              onClick={() => {
-                const next = !muted;
-                setMuted(next);
-                bgm.setMuted(next);
-              }}
-            >
-              {muted ? <VolumeX size={15} /> : <Volume2 size={15} />}
-            </button>
-            <input
-              type="range"
-              min={0}
-              max={1}
-              step={0.05}
-              value={muted ? 0 : volume}
-              className="vol-slider"
-              aria-label="BGM Volume"
-              onChange={(e) => {
-                const v = parseFloat(e.target.value);
-                setVolume(v);
-                if (muted && v > 0) {
-                  setMuted(false);
-                  bgm.setMuted(false);
-                }
-                bgm.setVolume(v);
-              }}
-            />
-          </div>
-
           {save && screen !== 'creator' && (
             <>
               <button
                 type="button"
-                className="btn-gold-xs"
-                data-testid="open-alchemy-btn"
-                onClick={() => setAlchemyOpen(true)}
+                className="btn-glass-icon rpg-top-icon-btn"
+                data-testid="open-char-menu-btn"
+                title={locale === 'en' ? 'Character & Party [C/P]' : '角色與隊伍 [C/P]'}
+                aria-label="Character Menu"
+                onClick={() => setCharMenuTab('character')}
               >
-                <FlaskConical size={14} />
-                <span className="hide-xs">{locale === 'en' ? 'Alchemy' : locale === 'ja' ? '錬金地図' : '鍊金地圖'}</span>
+                <User size={16} />
               </button>
               <button
                 type="button"
-                className="btn-gold-xs"
-                data-testid="open-v2-hub-btn"
-                onClick={() => setV2HubTab('merchants')}
-              >
-                <Landmark size={14} />
-                <span className="hide-xs">{locale === 'en' ? 'Commerce Hub' : locale === 'ja' ? '商道ハブ' : '商道公會'}</span>
-              </button>
-              <button
-                type="button"
-                className="btn-glass-sm"
+                className="btn-glass-icon rpg-top-icon-btn"
                 data-testid="open-inventory-btn"
+                title={locale === 'en' ? 'Inventory [B]' : '背包與裝備 [B]'}
+                aria-label="Inventory"
                 onClick={() => setInventoryOpen(true)}
               >
-                <Backpack size={14} />
-                <span className="hide-xs">
-                  {locale === 'en' ? 'Inventory' : locale === 'ja' ? 'バッグ' : '背包'}
-                </span>
-              </button>
-              <button
-                type="button"
-                className="btn-glass-sm"
-                data-testid="open-cloud-btn"
-                onClick={() => setCloudOpen(true)}
-              >
-                <Cloud size={14} />
-                <span className="hide-xs">{t.cloudSave}</span>
-              </button>
-              <button
-                type="button"
-                className="btn-glass-sm"
-                data-testid="new-game-btn"
-                onClick={() => setNewGameConfirm(true)}
-              >
-                <RotateCcw size={14} />
-                <span className="hide-xs">{t.newGame}</span>
+                <Backpack size={16} />
               </button>
             </>
           )}
 
-          <div className="lang-group" role="group" aria-label="Language">
-            {(['zh-TW', 'en', 'ja'] as Locale[]).map((l) => (
-              <button
-                key={l}
-                type="button"
-                className={locale === l ? 'active' : ''}
-                onClick={() => changeLocale(l)}
-              >
-                {l === 'zh-TW' ? '繁' : l === 'en' ? 'EN' : '日'}
-              </button>
-            ))}
-          </div>
+          <button
+            type="button"
+            className="btn-glass-icon rpg-top-icon-btn rpg-gear-btn"
+            data-testid="open-settings-btn"
+            title={locale === 'en' ? 'Settings (Audio / Save / Language)' : '系統設定（音量・雲端存檔・語言・重開）'}
+            aria-label="Settings"
+            onClick={() => setSettingsOpen(true)}
+          >
+            <Settings size={17} />
+          </button>
         </div>
       </header>
 
@@ -1673,6 +1809,9 @@ export default function App() {
             save={save}
             toast={toast}
             onGoTown={() => {
+              // ALWAYS spawn right outside Home Cottage front door!
+              setActiveScene('starlight_town');
+              setSceneSpawn({ x: -11.5, z: -8.0 });
               setSave({ ...save, location: 'town_map' });
               setScreen('town_map');
             }}
@@ -1690,12 +1829,33 @@ export default function App() {
             t={t}
             locale={locale}
             save={save}
+            sceneId={activeScene}
+            spawnOverride={sceneSpawn}
+            paused={isAnyModalOpen}
+            pinnedQuestIds={pinnedQuestIds}
             toast={toast}
             onReturnHome={() => {
+              setSceneSpawn({ x: -11.5, z: -8.0 });
               setSave({ ...save, location: 'home' });
               setScreen('home');
             }}
+            onSwitchScene={(nextScene, nextSpawn) => {
+              if (nextScene === 'home') {
+                setSceneSpawn({ x: -11.5, z: -8.0 });
+                setSave({ ...save, location: 'home' });
+                setScreen('home');
+              } else {
+                setActiveScene(nextScene);
+                setSceneSpawn(nextSpawn ?? WORLD_SCENES[nextScene].defaultSpawn);
+                showToast(`🗺️ 抵達【${WORLD_SCENES[nextScene].name[locale]}】`);
+              }
+            }}
+            onRecordExitSpawn={(sp) => {
+              setSceneSpawn(sp);
+            }}
             onOpenQuests={() => setQuestsOpen(true)}
+            onOpenWorldMap={() => setWorldMapOpen(true)}
+            onOpenDungeonPortal={() => setDungeonPortalOpen(true)}
             onOpenAlchemy={() => setAlchemyOpen(true)}
             onOpenV2Hub={(tab) => setV2HubTab(tab)}
             onOpenJobMinigame={(kind) => {
@@ -1724,12 +1884,8 @@ export default function App() {
               });
               showToast(`✨ 探索發現【${label}】！獲得 +${gold} G${herb ? ' & 稀有藥草 +1' : ''}`);
             }}
-            onNavigate={(next) => {
-              if (next === 'outskirts') {
-                setSave({ ...save, location: 'outskirts' });
-              }
-              setScreen(next);
-            }}
+            onUseHotbarSkill={handleHotbarSkill}
+            onVnOpenChange={setVnOpen}
           />
         )}
 
@@ -1799,25 +1955,7 @@ export default function App() {
               setSave({ ...save, location: 'town_map' });
               setScreen('town_map');
             }}
-            onEnterDungeon={(dungeon) => {
-              if (!canEnterDungeonRank(save, dungeon.rank)) {
-                showToast(
-                  !save.adventurerRegistered
-                    ? '📜 請先到「商道公會 → 冒險者與貴族」辦理冒險家登記！'
-                    : `🏅 進入 ${dungeon.rank} 級地下城需要冒險家 Rank ${dungeon.rank}（目前 Rank ${save.adventurerRank}）！`
-                );
-                setV2HubTab('guild');
-                return;
-              }
-              if (!canAffordTime(save.currentMinute, ACTION_TIME_COSTS.dungeon)) {
-                showToast(`⏰ 今日 18:00 前剩餘時間不足（地下城需 ⏱️${formatDurationHours(ACTION_TIME_COSTS.dungeon)}）！`);
-                return;
-              }
-              const { nextMinute, nextTimeOfDay } = consumeTime(save.currentMinute, ACTION_TIME_COSTS.dungeon);
-              setSave({ ...save, currentMinute: nextMinute, timeOfDay: nextTimeOfDay });
-              setActiveDungeon(dungeon);
-              setScreen('dungeon');
-            }}
+            onEnterDungeon={handleEnterDungeonDirect}
             onExploreWilderness={handleExploreWilderness}
             onTravelToTown={handleCaravanTravel}
           />
@@ -1860,9 +1998,83 @@ export default function App() {
           t={t}
           locale={locale}
           save={save}
+          pinnedQuestIds={pinnedQuestIds}
+          onTogglePinQuest={handleTogglePinQuest}
           onClaimQuest={handleClaimQuest}
           onAbandonSideQuest={handleAbandonSideQuest}
           onClose={() => setQuestsOpen(false)}
+        />
+      )}
+
+      {rankModalOpen && save && (
+        <RankDetailModal
+          locale={locale}
+          save={save}
+          onClose={() => setRankModalOpen(false)}
+        />
+      )}
+
+      {worldEventModalOpen && save && (
+        <WorldEventModal
+          locale={locale}
+          save={save}
+          onClose={() => setWorldEventModalOpen(false)}
+        />
+      )}
+
+      {settingsOpen && (
+        <SettingsModal
+          t={t}
+          locale={locale}
+          muted={muted}
+          volume={volume}
+          hasSave={Boolean(save && screen !== 'creator')}
+          onToggleMute={() => {
+            const next = !muted;
+            setMuted(next);
+            bgm.setMuted(next);
+          }}
+          onChangeVolume={(v) => {
+            setVolume(v);
+            if (muted && v > 0) {
+              setMuted(false);
+              bgm.setMuted(false);
+            }
+            bgm.setVolume(v);
+          }}
+          onChangeLocale={changeLocale}
+          onOpenCloud={() => setCloudOpen(true)}
+          onRequestReset={() => setNewGameConfirm(true)}
+          onClose={() => setSettingsOpen(false)}
+        />
+      )}
+
+      {dungeonPortalOpen && save && (
+        <DungeonPortalModal
+          locale={locale}
+          save={save}
+          onEnterDungeon={handleEnterDungeonDirect}
+          onClose={() => setDungeonPortalOpen(false)}
+        />
+      )}
+
+      {worldMapOpen && save && (
+        <WorldMapModal
+          locale={locale}
+          currentScene={screen === 'home' ? 'home' : activeScene}
+          onClose={() => setWorldMapOpen(false)}
+        />
+      )}
+
+      {charMenuTab && save && (
+        <CharacterMenuModal
+          t={t}
+          locale={locale}
+          save={save}
+          initialTab={charMenuTab}
+          onOpenInventory={() => setInventoryOpen(true)}
+          onOpenAlchemy={save.joinedAlchemistGuild ? () => setAlchemyOpen(true) : undefined}
+          onClose={() => setCharMenuTab(null)}
         />
       )}
 

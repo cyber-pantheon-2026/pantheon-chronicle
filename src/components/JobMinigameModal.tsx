@@ -164,6 +164,96 @@ export const JobMinigameModal: React.FC<JobMinigameModalProps> = ({
 
   const pickedCount = gatherSpots.filter((s) => s.picked).length;
 
+  // 100% Keyboard Playability across ALL 4 Minigames: Space OR F triggers primary action!
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const k = e.key.toLowerCase();
+      if (k === 'escape') {
+        e.preventDefault();
+        onClose();
+        return;
+      }
+
+      const isAction = e.code === 'Space' || k === 'f';
+      if (kind === 'fishing' && isAction) {
+        e.preventDefault();
+        if (fishPhase === 'ready') {
+          setFishPhase('waiting');
+        } else if (fishPhase === 'reeling') {
+          holdingReelRef.current = true;
+          setFishProgress((p) => {
+            const next = Math.min(100, p + 18);
+            if (next >= 100) {
+              const fish = rollFishCatch(Math.random());
+              setCaughtFish(fish);
+              setFishPhase('caught');
+            }
+            return next;
+          });
+        } else if (fishPhase === 'caught' && caughtFish) {
+          onComplete({
+            kind: 'fishing',
+            timeCostMin: 60,
+            goldEarned: caughtFish.sellGold,
+            fameEarned: caughtFish.rarity === 'rare' ? 8 : 3,
+            meritEarned: 8,
+            harvestedHerbs: caughtFish.bonusIngredient ? { [caughtFish.bonusIngredient]: 1 } : {},
+            grade: caughtFish.rarity === 'rare' ? 'S' : caughtFish.rarity === 'uncommon' ? 'A' : 'B',
+            summary: {
+              'zh-TW': `釣獲 ${caughtFish.name['zh-TW']}！售出 +${caughtFish.sellGold}G`,
+              en: `Caught ${caughtFish.name.en}! +${caughtFish.sellGold}G`,
+              ja: `${caughtFish.name.ja}を釣った！+${caughtFish.sellGold}G`,
+            },
+          });
+        }
+      } else if (kind === 'blacksmith' && isAction) {
+        e.preventDefault();
+        handleForgeStrike();
+      } else if (kind === 'tavern') {
+        if (tavernTime <= 0 && isAction) {
+          e.preventDefault();
+          onComplete(evaluateTavernScore(tavernServed, tavernMaxCombo));
+        } else if (tavernTime > 0 && (isAction || ['1', '2', '3', '4'].includes(k))) {
+          e.preventDefault();
+          const chosen = isAction
+            ? tavernOrder
+            : TAVERN_MENU[Number(k) - 1];
+          if (chosen && chosen.id === tavernOrder.id) {
+            const nextC = tavernCombo + 1;
+            setTavernServed((s) => s + 1);
+            setTavernCombo(nextC);
+            setTavernMaxCombo((mx) => Math.max(mx, nextC));
+            setTavernOrder(TAVERN_MENU[Math.floor(Math.random() * TAVERN_MENU.length)]);
+          } else {
+            setTavernCombo(0);
+          }
+        }
+      } else if (kind === 'gathering' && isAction) {
+        e.preventDefault();
+        const nextSpot = gatherSpots.find((s) => !s.picked);
+        if (nextSpot) {
+          setGatherSpots((prev) => prev.map((x) => (x.id === nextSpot.id ? { ...x, picked: true } : x)));
+          setGatherBag((prev) => ({ ...prev, [nextSpot.ing]: (prev[nextSpot.ing] || 0) + 1 }));
+        } else if (pickedCount > 0) {
+          onComplete(evaluateGatheringScore(gatherBag));
+        }
+      }
+    };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (kind === 'fishing' && (e.code === 'Space' || e.key.toLowerCase() === 'f')) {
+        holdingReelRef.current = false;
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+    };
+  });
+
   return (
     <div className="modal-backdrop" data-testid={`job-minigame-${kind}`}>
       <div className="glass-panel v2-modal-wide" style={{ maxWidth: 680, width: '94vw' }}>
@@ -223,7 +313,7 @@ export const JobMinigameModal: React.FC<JobMinigameModalProps> = ({
 
               {fishPhase === 'ready' && (
                 <button type="button" className="btn-gold-lg" data-testid="fish-cast-btn" onClick={() => setFishPhase('waiting')}>
-                  🎣 拋竿下鉤（⏱️ 1.0h）
+                  🎣 [Space / F] 拋竿下鉤（⏱️ 1.0h）
                 </button>
               )}
               {fishPhase === 'reeling' && (
@@ -303,7 +393,7 @@ export const JobMinigameModal: React.FC<JobMinigameModalProps> = ({
               disabled={forgeRound >= 5}
               onClick={handleForgeStrike}
             >
-              🔨 精準敲擊鐵砧！(⏱️ 1.5h)
+              🔨 [Space / F] 精準敲擊鐵砧！(⏱️ 1.5h)
             </button>
           </div>
         )}

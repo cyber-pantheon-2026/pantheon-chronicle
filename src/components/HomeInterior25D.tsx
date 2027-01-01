@@ -69,7 +69,7 @@ export const HomeInterior25D: React.FC<HomeInterior25DProps> = ({
     const onKD = (e: KeyboardEvent) => {
       const k = e.key.toLowerCase();
       keysRef.current[k] = true;
-      if (k === 'e' || k === 'enter') {
+      if (k === 'f' || k === 'enter') {
         const p = posRef.current;
         const hit = ROOM_SPOTS.find((s) => Math.hypot(s.x - p.x, s.z - p.z) <= s.radius);
         if (hit) activateSpot(hit);
@@ -92,8 +92,17 @@ export const HomeInterior25D: React.FC<HomeInterior25DProps> = ({
     const scene = new THREE.Scene();
     scene.background = new THREE.Color('#191326');
 
-    const camera = new THREE.PerspectiveCamera(34, el.clientWidth / Math.max(1, el.clientHeight), 0.1, 60);
-    camera.position.set(0, 6.8, 9.2);
+    const aspect = el.clientWidth / Math.max(1, el.clientHeight);
+    const frustumSize = 8.4;
+    const camera = new THREE.OrthographicCamera(
+      (-frustumSize * aspect) / 2,
+      (frustumSize * aspect) / 2,
+      frustumSize / 2,
+      -frustumSize / 2,
+      0.1,
+      60
+    );
+    camera.position.set(0, 8.2, 9.6);
     camera.lookAt(0, 0.4, -0.2);
 
     const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -247,7 +256,11 @@ export const HomeInterior25D: React.FC<HomeInterior25DProps> = ({
 
     const onResize = () => {
       if (!el) return;
-      camera.aspect = el.clientWidth / Math.max(1, el.clientHeight);
+      const a = el.clientWidth / Math.max(1, el.clientHeight);
+      camera.left = (-frustumSize * a) / 2;
+      camera.right = (frustumSize * a) / 2;
+      camera.top = frustumSize / 2;
+      camera.bottom = -frustumSize / 2;
       camera.updateProjectionMatrix();
       renderer.setSize(el.clientWidth, el.clientHeight);
     };
@@ -362,12 +375,12 @@ export const HomeInterior25D: React.FC<HomeInterior25DProps> = ({
         </button>
       </div>
 
-      {/* Proximity [E] Interact Prompt */}
+      {/* Proximity [F] Interact Prompt */}
       {nearSpot && (
         <div className="hd2d-interact-pill" data-testid="home-interact-prompt">
           <button type="button" className="btn-gold-lg" onClick={() => activateSpot(nearSpot)}>
             <MapPin size={16} />
-            <span>[E] {nearSpot.icon} {nearSpot.label[locale]}</span>
+            <span>[F] {nearSpot.icon} {nearSpot.label[locale]}</span>
           </button>
         </div>
       )}
